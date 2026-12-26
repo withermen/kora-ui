@@ -1,0 +1,30 @@
+// Isolated Xlib binding for little-endian x86_64, TrueColor 24-bit display.
+extern "C" fn XOpenDisplay(name:*u8) -> *u8
+extern "C" fn XCloseDisplay(d:*u8) -> i32
+extern "C" fn XDefaultScreen(d:*u8) -> i32
+extern "C" fn XDefaultRootWindow(d:*u8) -> u64
+extern "C" fn XDefaultVisual(d:*u8,screen:i32) -> *u8
+extern "C" fn XDefaultDepth(d:*u8,screen:i32) -> i32
+extern "C" fn XDefaultGC(d:*u8,screen:i32) -> *u8
+extern "C" fn XCreateSimpleWindow(d:*u8,root:u64,x:i32,y:i32,w:u32,h:u32,border:u32,edge:u64,bg:u64) -> u64
+extern "C" fn XSelectInput(d:*u8,w:u64,mask:i64) -> i32
+extern "C" fn XStoreName(d:*u8,w:u64,name:*u8) -> i32
+extern "C" fn XSetWMNormalHints(d:*u8,w:u64,hints:*i32)
+extern "C" fn XInternAtom(d:*u8,name:*u8,only:i32) -> u64
+extern "C" fn XSetWMProtocols(d:*u8,w:u64,atoms:*u64,count:i32) -> i32
+extern "C" fn XMapWindow(d:*u8,w:u64) -> i32
+extern "C" fn XDestroyWindow(d:*u8,w:u64) -> i32
+extern "C" fn XCreateImage(d:*u8,visual:*u8,depth:u32,fmt:i32,off:i32,p:*u8,w:u32,h:u32,pad:i32,row:i32) -> *u8
+extern "C" fn XPutImage(d:*u8,w:u64,gc:*u8,img:*u8,sx:i32,sy:i32,dx:i32,dy:i32,width:u32,height:u32) -> i32
+extern "C" fn XDestroyImage(img:*u8) -> i32
+extern "C" fn XFlush(d:*u8) -> i32
+extern "C" fn XPending(d:*u8) -> i32
+extern "C" fn XNextEvent(d:*u8,ev:*u64) -> i32
+extern "C" fn XLookupKeysym(ev:*u64,index:i32) -> u64
+extern "C" fn clock_gettime(clock:i32,out:*i64) -> i32
+extern "C" fn usleep(usec:i32) -> i32
+fn ticks() -> i64 {
+    mut data:[2]i64
+    if clock_gettime(1,&data[0])!=0 { return 0 }
+    return data[0]*1000+data[1]/1000000
+}

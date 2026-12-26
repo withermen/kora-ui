@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Kora Catalog</title>
+<style>
+*{margin:0}body{background:#151523;color:white;font:18px sans-serif}
+h1{position:absolute;top:36px;left:40px;font:bold 26px sans-serif}
+pre{position:absolute;left:40px;top:86px;font:18px/30px sans-serif}
+aside{position:absolute;left:664px;top:42px;width:100px;height:20px;border-radius:10px}
+</style>
+<h1>Katalog</h1><pre></pre><aside></aside>
+<script>
+let data;
+function render(code){
+ let hits=0,rows=[];
+ for(let i=0;i<100000;i++){
+  if(code && data.charCodeAt(i*16)!==code)continue;
+  if(hits<12)rows.push(data.slice(i*16,i*16+15));
+  hits++;
+ }
+ if(hits!==(code?(code<101?3847:3846):100000))throw Error('catalog mismatch');
+ document.querySelector("pre").textContent=rows.join("\n");
+ document.querySelector("aside").style.background=code%2?"#48ccac":"#b89afa";
+}
+window.onkeydown=e=>{
+ if(e.key==="Escape")window.close();
+ else if(/^[a-z]$/.test(e.key)&&data)render(e.key.charCodeAt(0));
+};
+const req=new XMLHttpRequest();
+req.onload=()=>{data=req.responseText;render(0)};
+req.open('GET','../../build/catalog.txt');req.send();
+</script>

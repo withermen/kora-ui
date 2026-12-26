@@ -1,0 +1,127 @@
+// QEMU x86_64, PCI modern transport. Identity-mapped DMA, one in-flight request.
+extern "C" fn port_write(port:i64,value:i64)
+extern "C" fn port_read(port:i64) -> i64
+extern "C" fn barrier()
+pub fn print_boot(str:*u8) {
+    mut i:i64=0
+    while str[i]!=0 { port_write(0xE9,str[i] as i64); i+=1 }
+}
+pub struct VDisplay {
+    pub fb:*u32
+    pub stride:i64
+    bell:*volatile u16
+    sequence:i64
+}
+fn config(slot:i64,off:i64) -> i64 {
+    port_write(0xCF8,0x80000000+slot*2048+off)
+    return port_read(0xCFC)
+}
+fn control(d:*VDisplay,n:i64) -> bool {
+    let desc=0x800000 as *volatile u32
+    let avail=0x801000 as *volatile u16
+    let used=0x802000 as *volatile u16
+    let answer=0x804000 as *volatile u32
+    answer[0]=0
+    desc[0]=0x803000; desc[1]=0; desc[2]=n as u32; desc[3]=65537
+    desc[4]=0x804000; desc[5]=0; desc[6]=4096; desc[7]=2
+    avail[0]=1
+    avail[2+(d.sequence&7)]=0
+    d.sequence=(d.sequence+1)&65535
+    barrier()
+    avail[1]=d.sequence as u16
+    barrier()
+    d.bell[0]=0
+    for i in 0..10000000 {
+        if (used[1] as i64)==d.sequence {
+            barrier()
+            return answer[0]==0x1100
+        }
+    }
+    return false
+}
+fn request(op:i64) -> *u32 {
+    let a=0x803000 as *u32
+    for j in 0..16 { a[j]=0 }
+    a[0]=op as u32
+    return a
+}
+fn rect(a:*u32,x:i64,y:i64,w:i64,h:i64) {
+    a[6]=x as u32; a[7]=y as u32; a[8]=w as u32; a[9]=h as u32
+}
+pub fn vg_flush(d:*VDisplay,x:i64,y:i64,w:i64,h:i64) -> bool {
+    if x<0 or y<0 or w<1 or h<1 or w>1280 or h>800 or x>1280-w or y>800-h { return false }
+    let t=request(0x105)
+    rect(t,x,y,w,h)
+    t[10]=((y*1280+x)*4) as u32; t[12]=1
+    if not control(d,56) { return false }
+    let f=request(0x104)
+    rect(f,x,y,w,h)
+    f[10]=1
+    return control(d,48)
+}
+pub fn vg_open(d:*VDisplay) -> bool {
+    mut slot:i64=0
+    for i in 1..32 {
+        if config(i,0)==0x10501AF4 { slot=i; break }
+    }
+    if slot==0 { print_boot("NO_GPU"); return false }
+    let command=config(slot,4)&65535
+    port_write(0xCFC,command|6)
+    mut cap=config(slot,52)&252
+    mut base:i64=0
+    mut bell:i64=0
+    mut scale:i64=0
+    for j in 0..48 {
+        if cap<64 or cap>240 { break }
+        let info=config(slot,cap)
+        let kind=(info>>24)&255
+        if (info&255)==9 and (kind==1 or kind==2) {
+            let bar=config(slot,cap+4)&255
+            if bar>=6 { return false }
+            let raw=config(slot,16+4*bar)
+            if (raw&1)!=0 or ((raw&6)==4 and config(slot,20+4*bar)!=0) { return false }
+            let addr=(raw&0xFFFFFFF0)+config(slot,cap+8)
+            if addr==0 or addr>0xFFFFF000 { return false }
+            if kind==1 { base=addr } else { bell=addr; scale=config(slot,cap+16) }
+        }
+        cap=(info>>8)&252
+    }
+    if base==0 or bell==0 { print_boot("CAP"); return false }
+    let b=base as *volatile u8
+    let h=base as *volatile u16
+    let w=base as *volatile u32
+    b[20]=0
+    for j in 0..100000 { if b[20]==0 { break } }
+    if b[20]!=0 { return false }
+    b[20]=1; b[20]=3
+    w[0]=1
+    if (w[1]&1)==0 { return false }
+    w[2]=0; w[3]=0; w[2]=1; w[3]=1
+    b[20]=11
+    if (b[20]&8)==0 { return false }
+    h[11]=0
+    if h[12]<8 { return false }
+    h[12]=8
+    let area=0x800000 as *u32
+    for i in 0..5120 { area[i]=0 }
+    w[8]=0x800000; w[9]=0
+    w[10]=0x801000; w[11]=0
+    w[12]=0x802000; w[13]=0
+    d.sequence=0
+    d.bell=(bell+scale*(h[15] as i64)) as *volatile u16
+    h[14]=1
+    b[20]=15
+    d.fb=0xC00000 as *u32; d.stride=1280
+    let create=request(0x101)
+    create[6]=1; create[7]=2; create[8]=1280; create[9]=800
+    if not control(d,40) { print_boot("CREATE"); return false }
+    let attach=request(0x106)
+    attach[6]=1; attach[7]=1; attach[8]=0xC00000; attach[10]=4096000
+    if not control(d,48) { print_boot("BACKING"); return false }
+    let scan=request(0x103)
+    rect(scan,0,0,1280,800)
+    scan[11]=1
+    if not control(d,48) { print_boot("SCAN"); return false }
+    print_boot("VIRTIO ")
+    return true
+}

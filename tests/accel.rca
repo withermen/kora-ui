@@ -1,0 +1,18 @@
+import src.lib
+fn unsupported(ctx:*u8,args:*u32,n:i64) -> i64 { return 0 }
+fn fault(ctx:*u8,args:*u32,n:i64) -> i64 { return -1 }
+fn main() -> i64 {
+    mut data:[32]u32
+    mut s:KSurface
+    mut g:KAccel
+    g.caps=3; g.ctx=null; g.send=unsupported
+    if not k_surface(&s,&data[0],32,8,4,8) { return 1 }
+    if k_clear_rect(&s,null,0,0,8,4,0x121212)!=0 { return 2 }
+    if k_clear_rect(&s,&g,0,0,3,2,0x334455)!=0 { return 3 }
+    if k_copy_rect(&s,&g,0,0,1,1,4,3)!=0 { return 4 }
+    if (data[19]&0xffffff)!=0x334455 or (data[27]&0xffffff)!=0x121212 { return 5 }
+    g.send=fault
+    if k_clear_rect(&s,&g,0,0,1,1,0)!=-1 or (data[0]&0xffffff)!=0x334455 { return 6 }
+    if k_copy_rect(&s,null,0,0,8,0,1,1)!=-1 { return 7 }
+    return 0
+}

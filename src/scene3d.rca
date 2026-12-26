@@ -1,0 +1,120 @@
+import motion
+import surface
+
+// Orthographic ray casting. Pixel coordinates, +Z toward the camera.
+// 8 header words followed by up to 8 spheres with 8 words per object.
+pub struct KScene3D {
+    pub words: [80]i32
+}
+pub type KTrace = fn(*u8,*i32,*u32) -> i64
+pub struct KGpu3D {
+    pub ctx: *u8
+    pub trace: KTrace
+}
+pub fn k_scene3d(scene:*KScene3D,w:i64,h:i64) -> bool {
+    if w<1 or h<1 or w>1024 or h>960 { return false }
+    for i in 0..80 { scene.words[i]=0 }
+    scene.words[0]=w as i32
+    scene.words[1]=h as i32
+    scene.words[4]=1024
+    scene.words[5]=320
+    return true
+}
+pub fn k_sphere(sc:*KScene3D,x:i64,y:i64,z:i64,r:i64,base:i64,highlight:i64) -> bool {
+    let n=sc.words[2] as i64
+    if n<0 or n>=8 or r<1 or r>2048 { return false }
+    if x< -4096 or x>4096 or y< -4096 or y>4096 or z< -4096 or z>4096 { return false }
+    let i=8+n*8
+    sc.words[i]=x as i32
+    sc.words[i+1]=y as i32
+    sc.words[i+2]=z as i32
+    sc.words[i+3]=r as i32
+    sc.words[i+4]=base as i32
+    sc.words[i+5]=highlight as i32
+    sc.words[2]=(n+1) as i32
+    return true
+}
+pub fn k_orbit(sc:*KScene3D,angle:i64,tilt:i64,phase:i64) {
+    sc.words[3]=k_sin(angle) as i32
+    sc.words[4]=k_sin(angle+1024) as i32
+    sc.words[5]=k_clamp(tilt,96,900) as i32
+    sc.words[6]=(phase & 4095) as i32
+    sc.words[7]=1
+}
+fn k_root(n:i64) -> i64 {
+    if n<=0 { return 0 }
+    mut t:i64=4096
+    while true {
+        let v=(t+n/t)/2
+        if v>=t { return t }
+        t=v
+    }
+    return t
+}
+fn k_soft_ray(sc:*KScene3D,x:i64,y:i64) -> i64 {
+    let p=&sc.words[0]
+    let seed=((x+700)*7193+(y+600)*131) & 65535
+    let a=((seed*seed*9211+seed*3187)>>12) & 2047
+    mut c:i64=0x090B1C
+    if a<6 { c=k_mix(c,0xFFFFFF,180-24*a) }
+    mut front:i64= -20000
+    for j in 0..p[2] {
+        let i=8+j*8
+        let dx=x-p[i]
+        let dy=y-p[i+1]
+        let r=p[i+3] as i64
+        let q=r*r-dx*dx-dy*dy
+        if q>=0 {
+            let z=k_root(q)
+            let d=z+p[i+2]
+            if d>front {
+                front=d
+                let band=(dx*p[3]+dy*p[4]+z*p[5])/r
+                let v=128+k_sin(band*12+p[6]/8)/15+k_sin(band*29)/28+k_sin(band*130)/70
+                let base=k_mix(p[i+4] as i64,p[i+5] as i64,v)
+                let sun=k_clamp((-dx*170-dy*145+z*100)/r,0,215)
+                c=k_mix(0x100D2A,base,sun+46)
+                c=k_mix(c,0xA69AFF,k_clamp(100-z*400/r,0,100))
+            }
+        }
+    }
+    if p[7]!=0 and p[5]>0 {
+        let dx=x-p[8]
+        let dy=y-p[9]
+        let z= -(dx*p[3]+dy*p[4])/p[5]
+        let r=p[11] as i64
+        let q=z*z+dx*dx+dy*dy
+        if z+p[10]>front and q>r*r*154/100 and q<r*r*416/100 {
+            let t=k_root(q)*100/r
+            let ink=k_mix(p[12] as i64,0xFFFFFF,150+k_sin(t*104)/14)
+            mut alpha=166+k_sin(t*1317)/22
+            if t<143 { alpha=alpha*(t-124)/19 }
+            if t>195 { alpha=alpha*(204-t)/9 }
+            if t>=173 and t<=176 { alpha=20 }
+            c=k_mix(c,ink,alpha)
+        }
+    }
+    return c
+}
+// 1: backend completed, 0: CPU fallback, -1: invalid scene/capacity.
+pub fn k_render3d(scene:*KScene3D,g:*KGpu3D,out:*u32,capacity:i64) -> i64 {
+    if scene==null or out==null { return -1 }
+    let w=scene.words[0] as i64
+    let h=scene.words[1] as i64
+    if w<1 or h<1 or w>1024 or h>960 or capacity<w*h or scene.words[2]<1 or scene.words[2]>8 { return -1 }
+    for k in 0..scene.words[2] {
+        let i=8+k*8
+        if scene.words[i+3]<1 or scene.words[i+3]>2048 { return -1 }
+        for j in 0..3 {
+            if scene.words[i+j]< -4096 or scene.words[i+j]>4096 { return -1 }
+        }
+    }
+    if g!=null {
+        let fnptr=g.trace
+        if fnptr(g.ctx,&scene.words[0],out)==1 { return 1 }
+    }
+    for j in 0..h {
+        for i in 0..w { out[j*w+i]=(k_soft_ray(scene,i-w/2,j-h/2)|0xFF000000) as u32 }
+    }
+    return 0
+}

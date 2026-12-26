@@ -1,0 +1,21 @@
+import focus
+extern "C" fn malloc(size: u64) -> *u8
+extern "C" fn free(p: *u8)
+
+pub struct Canvas {
+    pub view: KSurface
+    pub cool: KSurface
+    pub warm: KSurface
+}
+
+pub fn canvas_init(c: *Canvas, p: *u8) -> bool {
+    mut tmp: KSurface
+    let addr = p as u64
+    if not k_surface(&c.view, p as *u32, 1024000, 1280, 800, 1280) { return false }
+    if not k_surface(&c.cool, (addr + 4096000) as *u32, 1024000, 1280, 800, 1280) { return false }
+    if not k_surface(&c.warm, (addr + 8192000) as *u32, 1024000, 1280, 800, 1280) { return false }
+    if not k_surface(&tmp, (addr + 12288000) as *u32, 1024000, 1280, 800, 1280) { return false }
+    scene(&c.cool, &c.view, &tmp, false)
+    scene(&c.warm, &c.view, &tmp, true)
+    return true
+}

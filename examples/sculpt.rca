@@ -1,0 +1,174 @@
+import src.lib
+// The scene is generated in an offscreen height buffer. No system calls.
+pub struct Form {
+    pub kind: i64
+    pub palette: i64
+    pub size: i64
+    pub twist: i64
+    pub speed: i64
+    pub angle: i64
+    pub spinning: bool
+}
+pub fn form_reset(m:*Form) {
+    m.kind=0
+    m.palette=0
+    m.size=57
+    m.twist=60
+    m.speed=36
+    m.angle=0
+    m.spinning=true
+}
+fn root_i(n:i64) -> i64 {
+    if n<=0 { return 0 }
+    mut x:i64=4096
+    while true {
+        let y=(x+n/x)/2
+        if y>=x { return x }
+        x=y
+    }
+    return 0
+}
+fn sphere_map(table:*i32,r:i64) {
+    for y in 0..=r {
+        for x in 0..=r {
+            table[y*100+x]=root_i((r*r-y*y-x*x)*1024) as i32
+        }
+    }
+}
+fn ball(zbuf:*i32,table:*i32,cx:i64,cy:i64,cz:i64,r:i64) {
+    if cx<r+8 or cy<r+8 or cx>=800-r-8 or cy>=640-r-8 { return }
+    for dy in 0..r {
+        let a=(cy+dy)*800+cx
+        let b=(cy-dy)*800+cx
+        let row=dy*100
+        for dx in 0..r {
+            let v=table[row+dx]
+            if v<=0 { break }
+            let depth=(cz+v) as i32
+            if depth>zbuf[a+dx] { zbuf[a+dx]=depth }
+            if depth>zbuf[a-dx] { zbuf[a-dx]=depth }
+            if depth>zbuf[b+dx] { zbuf[b+dx]=depth }
+            if depth>zbuf[b-dx] { zbuf[b-dx]=depth }
+        }
+    }
+}
+fn mesh(m:*Form, z:*i32, table:*i32) {
+    let r=33 + m.size * 51 / 100
+    sphere_map(table,r)
+    let a=m.angle
+    let ca=k_sin(a+1024)
+    let sa=k_sin(a)
+    let tilt=150+k_sin(a*2)/10
+    let ct=k_sin(tilt+1024)
+    let st=k_sin(tilt)
+    for i in 0..420 {
+        let t=i*4096/420
+        mut x:i64=0
+        mut y:i64=0
+        mut depth:i64=0
+        if m.kind==0 {
+            x=(k_sin(t)+2*k_sin(2*t))*73/1024
+            y=(2*k_sin(2*t+1024)-k_sin(t+1024))*73/1024 - 27
+            depth=k_sin(3*t)*(53+m.twist)/1024
+        } elif m.kind==1 {
+            let d=167+k_sin(3*t)*m.twist/3500
+            x=d*k_sin(t)/1024
+            y=d*k_sin(t+1024)/1024
+            depth=k_sin(2*t)*(m.twist+44)/1024
+        } else {
+            x=k_sin(t)*212/1024
+            y=k_sin(2*t)*126/1024
+            depth=k_sin(t+1024)*(m.twist+56)/1024
+        }
+        let rx=(x*ca+depth*sa)/1024
+        let rz=(depth*ca-x*sa)/1024
+        let ry=(y*ct-rz*st)/1024
+        let zz=(rz*ct+y*st)/1024
+        ball(z,table,400+(rx*1000-ry*218)/1024,320+(ry*1000+rx*218)/1024, (zz+500)*32,r)
+    }
+}
+
+pub fn swatch(n:i64, pos:i64) -> i64 {
+    mut a:i64=0x7B5BFF
+    mut b:i64=0xFF9FCB
+    if n==1 { a=0x267BEF; b=0x64FFE7 }
+    if n==2 { a=0xEE4E38; b=0xFFDB81 }
+    if n==3 { a=0x25887E; b=0xC7FF80 }
+    if n==4 { a=0x737C98; b=0xF5FCFF }
+    return k_mix(a,b,pos)
+}
+fn bump(v:i64,width:i64) -> i64 {
+    let d=k_clamp(256-v*v*256/(width*width),0,256)
+    return d*d/256
+}
+fn slope(z:*i32,i:i64,n:i64) -> i64 {
+    let a=z[i-n] as i64
+    let b=z[i+n] as i64
+    return k_clamp((a-b)/2,-2048,2048)
+}
+fn glaze(pal:i64,x:i64,y:i64,z:i64,gx:i64,gy:i64) -> i64 {
+    let nx=gx*230/(230+if gx<0 { -gx } else { gx })
+    let ny=gy*230/(230+if gy<0 { -gy } else { gy })
+    let bend=ny*2+nx+k_sin(x*4+y*2)/13
+    let mid=swatch(pal,0)
+    let lit=swatch(pal,256)
+    let cold=if pal==0 { 0x91EEFF } else { k_mix(mid,0xFFFFFF,130) }
+    let base=k_mix(0x100F25,mid,54)
+    let spec=ny-nx/2+38+k_sin(y*4-x*3)/18
+    mut rgb=k_mix(base,mid,148-ny/2+nx/2)
+    rgb=k_mix(rgb,lit,bump(bend+104,235)*4/5)
+    rgb=k_mix(rgb,cold,bump(bend-175,125))
+    rgb=k_mix(rgb,base,bump(bend-34,97)*4/5)
+    rgb=k_mix(rgb,lit,bump(spec+83,82)*3/4)
+    rgb=k_mix(rgb,0xFFF9FF,bump(spec+82,42)*4/5)
+    rgb=k_mix(rgb,0xFFF4F6,bump(bend+207,29)*5/6)
+    rgb=k_mix(rgb,cold,bump(spec-146,58)*3/4)
+    let edge=k_clamp((gx*gx+gy*gy)/640-140,0,204)
+    rgb=k_mix(rgb,k_mix(lit,0xFFFFFF,95),edge)
+    let shadow=k_clamp((16400-z)/34,0,134)
+    return k_mix(rgb,0x120C2C,shadow)
+}
+fn soften(z:*i32, dst:*i32, stride:i64) {
+    for i in 0..512000 {
+        let ref=z[i] as i64
+        dst[i]=ref as i32
+        if ref==0 { continue }
+        mut w:i64=0
+        mut v:i64=0
+        for j in 0..13 {
+            let d=j-6
+            let near=z[i+d*stride] as i64
+            let diff=near-ref
+            if diff>-720 and diff<720 {
+                let weight=49-d*d
+                w+=weight
+                v+=weight*near
+            }
+        }
+        dst[i]=(v/w) as i32
+    }
+}
+// Scratch capacity: 1024000 signed 32-bit words.
+pub fn sculpt(s:*KSurface,model:*Form,buffer:*i32,ox:i64,oy:i64) {
+    let tab=&buffer[512000]
+    for i in 0..512000 { buffer[i]=0 }
+    mesh(model,buffer,tab)
+    soften(buffer,tab,1)
+    soften(tab,buffer,800)
+    let p=s.pixels
+    for y in 6..634 {
+        let base=y*800
+        for x in 6..794 {
+            let i=base+x
+            if buffer[i]==0 { continue }
+            let gx=slope(buffer,i,5)
+            let gy=slope(buffer,i,4000)
+            let rgb=glaze(model.palette,x,y,buffer[i] as i64,gx,gy)
+            let sx=x+ox
+            let sy=y+oy
+            if sx>=s.left and sx<s.right and sy>=s.top and sy<s.bottom {
+                p[sy*s.stride+sx]=(rgb|0xFF000000) as u32
+            }
+        }
+    }
+}

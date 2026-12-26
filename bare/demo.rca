@@ -1,0 +1,48 @@
+import svga
+import examples.forma
+@export
+fn kora_boot() {
+    print_boot("KORA_BOOT ")
+    mut d:Device
+    mut g:KAccel
+    if not svga_open(&d,&g) { print_boot("NO_SVGA"); return }
+    print_boot("SVGA ")
+    mut s:KSurface
+    if not k_surface(&s,d.fb,d.stride*800,1280,800,d.stride) { return }
+    let f=k_clear_rect(&s,&g,0,0,96,1,0x213454)
+    if f < 0 { print_boot("FILL_ERR"); return }
+    barrier()
+    let p=d.fb
+    if (p[5] & 0xFFFFFF)!=0x213454 { print_boot("NO_FILL"); return }
+    if f==1 { print_boot("FILL_OK ") }
+    k_rect(&s,0,0,16,16,0x33BB99)
+    barrier()
+    let b=k_copy_rect(&s,&g,0,0,100,0,16,1)
+    barrier()
+    if b<0 or (p[100] & 0xFFFFFF)!=0x33BB99 { print_boot("NO_COPY"); return }
+    if b==1 { print_boot("COPY_OK ") }
+    mut app:Forma
+    if not forma_init(&app) { print_boot("CSS_ERR"); return }
+    // The standalone 128 MiB guest reserves 16..24 MiB for scratch and canvas.
+    let scratch=0x1000000 as *i32
+    let back=0x1400000 as *u32
+    mut target:KSurface
+    if not k_surface(&target,back,1024000,1280,800,1280) { return }
+    if not forma_frame(&app,&target,scratch,0,-1,-1,false,0) { return }
+    for y in 0..800 {
+        for x in 0..1280 { p[y*d.stride+x]=back[y*1280+x] }
+    }
+    barrier()
+    mut refresh:[5]u32
+    refresh[0]=1; refresh[1]=0; refresh[2]=0; refresh[3]=1280; refresh[4]=800
+    if submit_svga(&d as *u8,&refresh[0],5)<0 { print_boot("UPDATE_ERR"); return }
+    barrier()
+    for j in 0..800 {
+        for i in 0..1280 {
+            if p[j*d.stride+i]!=back[j*1280+i] { print_boot("VRAM_ERR"); return }
+        }
+    }
+    if (p[0] & 0xffffff)!=0x101014 { return }
+    print_boot("FORMA_OK PASS")
+    port_write(0xF4,16)
+}

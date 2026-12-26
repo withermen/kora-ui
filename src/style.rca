@@ -1,0 +1,162 @@
+import widgets
+
+pub struct KStyle {
+    pub bg: i64
+    pub color: i64
+    pub radius: i64
+    pub pad: i64
+    pub gap: i64
+    pub opacity: i64
+    pub face: i64
+    pub column: bool
+    pub justify: i64
+    pub align: i64
+    pub basis: i64
+    pub grow: i64
+    pub shrink: i64
+    pub cross: i64
+}
+
+pub fn k_style(st: *KStyle) {
+    st.bg = 0x20212A
+    st.color = 0xFFFFFF
+    st.radius = 0
+    st.pad = 0
+    st.gap = 0
+    st.opacity = 256
+    st.face = K_INTER16
+    st.column = false
+    st.justify = 0
+    st.align = 3
+    st.basis = 0
+    st.grow = 0
+    st.shrink = 1
+    st.cross = 0
+}
+
+pub fn k_space(c: u8) -> bool {
+    return c == 32 or c == 10 or c == 13 or c == 9
+}
+pub fn k_skip(s: *u8, i: i64) -> i64 {
+    mut p = i
+    while k_space(s[p]) { p += 1 }
+    return p
+}
+pub fn k_eq(s: *u8, i: i64, end: i64, word: *u8) -> bool {
+    mut p = i
+    while p < end {
+        if word[p-i] == 0 or s[p] != word[p-i] { return false }
+        p += 1
+    }
+    return word[p-i] == 0
+}
+pub fn k_hex(s: *u8, i: i64, end: i64) -> i64 {
+    if end - i != 7 and end - i != 4 { return -1 }
+    if s[i] != 35 { return -1 }
+    mut v: i64 = 0
+    for j in i+1..end {
+        let c = s[j] as i64
+        mut d = c - 48
+        if c >= 65 and c <= 70 { d = c - 55 }
+        elif c >= 97 and c <= 102 { d = c - 87 }
+        elif c < 48 or c > 57 { return -1 }
+        if end - i == 4 { v = v * 256 + d * 17 }
+        else { v = v * 16 + d }
+    }
+    return v
+}
+fn css_num(s: *u8, from: i64, end: i64) -> i64 {
+    mut p = from
+    mut n: i64 = 0
+    while p < end and s[p] >= 48 and s[p] <= 57 {
+        n = 10 * n + (s[p] as i64) - 48
+        if n > 32768 { return -1 }
+        p += 1
+    }
+    if p == from { return -1 }
+    if p != end and not k_eq(s, p, end, "px") { return -1 }
+    return n
+}
+fn css_property(st: *KStyle, s: *u8, i: i64, j: i64, a: i64, b: i64) -> bool {
+    if k_eq(s,i,j,"background") or k_eq(s,i,j,"color") {
+        let c = k_hex(s,a,b)
+        if c < 0 { return false }
+        if k_eq(s,i,j,"color") { st.color = c } else { st.bg = c }
+    } elif k_eq(s,i,j,"display") {
+        return k_eq(s,a,b,"flex")
+    } elif k_eq(s,i,j,"flex-direction") {
+        st.column = k_eq(s,a,b,"column")
+        return st.column or k_eq(s,a,b,"row")
+    } elif k_eq(s,i,j,"align-items") or k_eq(s,i,j,"justify-content") {
+        let align = k_eq(s,i,j,"align-items")
+        mut v: i64 = 0
+        if k_eq(s,a,b,"center") { v = 1 }
+        elif k_eq(s,a,b,"flex-end") { v = 2 }
+        elif align and k_eq(s,a,b,"stretch") { v = 3 }
+        elif not align and k_eq(s,a,b,"space-between") { v = 3 }
+        elif not k_eq(s,a,b,"flex-start") { return false }
+        if align { st.align = v } else { st.justify = v }
+    } elif k_eq(s,i,j,"font") {
+        if k_eq(s,a,b,"Inter16") { st.face = K_INTER16 }
+        elif k_eq(s,a,b,"Inter18") { st.face = K_INTER18 }
+        elif k_eq(s,a,b,"Manrope18") { st.face = K_MANROPE18 }
+        elif k_eq(s,a,b,"Manrope22") { st.face = K_MANROPE22 }
+        elif k_eq(s,a,b,"Manrope30") { st.face = K_MANROPE30 }
+        else { return false }
+    } else {
+        let v = css_num(s,a,b)
+        if v < 0 { return false }
+        if k_eq(s,i,j,"padding") { st.pad = v }
+        elif k_eq(s,i,j,"gap") { st.gap = v }
+        elif k_eq(s,i,j,"border-radius") { st.radius = v }
+        elif k_eq(s,i,j,"opacity") and v <= 100 { st.opacity = v * 256 / 100 }
+        elif k_eq(s,i,j,"flex-basis") { st.basis = v }
+        elif k_eq(s,i,j,"flex-grow") { st.grow = v }
+        elif k_eq(s,i,j,"flex-shrink") { st.shrink = v }
+        elif k_eq(s,i,j,"cross-size") { st.cross = v }
+        else { return false }
+    }
+    return true
+}
+
+// Exact selector matching. Apply every matching rule in source order.
+// No partial update when a declaration is invalid.
+pub fn k_css(st: *KStyle, s: *u8, selector: *u8) -> bool {
+    if st == null or s == null or selector == null { return false }
+    mut proposed: KStyle
+    k_style(&proposed)
+    mut p = k_skip(s, 0)
+    mut found = false
+    while s[p] != 0 {
+        let first = p
+        while s[p] != 0 and s[p] != 123 and not k_space(s[p]) { p += 1 }
+        if first == p { return false }
+        let hit = k_eq(s, first, p, selector)
+        p = k_skip(s,p)
+        if s[p] != 123 { return false }
+        p = k_skip(s,p+1)
+        if hit { found = true }
+        while s[p] != 125 {
+            let i = p
+            while s[p] != 0 and s[p] != 58 and not k_space(s[p]) { p += 1 }
+            let j = p
+            p = k_skip(s,p)
+            if s[p] != 58 or i == j { return false }
+            p = k_skip(s,p+1)
+            let a = p
+            while s[p] != 0 and s[p] != 59 and s[p] != 125 and not k_space(s[p]) { p += 1 }
+            if a == p { return false }
+            if hit and not css_property(&proposed,s,i,j,a,p) { return false }
+            p = k_skip(s,p)
+            if s[p] == 59 { p = k_skip(s,p+1) }
+            elif s[p] != 125 { return false }
+        }
+        p = k_skip(s,p+1)
+    }
+    if found { *st = proposed }
+    return found
+}
+
+pub fn k_panel(s: *KSurface, st: *KStyle, x: i64, y: i64, w: i64, h: i64) {
+    k_fill(s,x,y,w,h,st.radius,st.bg,st.opacity)
+}

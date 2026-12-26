@@ -1,0 +1,24 @@
+import src.lib
+fn refuse(context:*u8,params:*i32,pixels:*u32) -> i64 { return 0 }
+fn main() -> i64 {
+    mut sc:KScene3D
+    mut pixels:[4096]u32
+    if k_scene3d(&sc,0,64) { return 1 }
+    if not k_scene3d(&sc,64,64) { return 2 }
+    if k_render3d(&sc,null,&pixels[0],4096)!=-1 { return 3 }
+    if not k_sphere(&sc,0,0,0,14,0xff0000,0xff0000) { return 4 }
+    if k_render3d(&sc,null,&pixels[0],4095)!=-1 { return 5 }
+    if k_render3d(&sc,null,&pixels[0],4096)!=0 { return 6 }
+    let index=32*64+32
+    let red=pixels[index] as i64
+    if ((red>>16)&255)<100 { return 7 }
+    if not k_sphere(&sc,0,0,20,10,0x00ff00,0x00ff00) { return 8 }
+    mut gpu:KGpu3D
+    gpu.ctx=null; gpu.trace=refuse
+    if k_render3d(&sc,&gpu,&pixels[0],4096)!=0 { return 9 }
+    let green=pixels[index] as i64
+    if ((green>>8)&255)<100 or green==red { return 10 }
+    for i in 0..6 { k_sphere(&sc,3,3,i,3,0,0) }
+    if k_sphere(&sc,3,3,0,1,0,0) { return 11 }
+    return 0
+}

@@ -1,0 +1,79 @@
+// NUL terminated UTF-8. Offsets are always on scalar boundaries.
+import font
+pub struct KEdit {
+    pub text:[4097]u8
+    pub size:i64
+    pub cursor:i64
+    pub anchor:i64
+    saved:[4097]u8
+    oldSize:i64
+    oldCursor:i64
+    oldAnchor:i64
+}
+pub fn k_edit(e:*KEdit) {
+    e.text[0]=0; e.size=0; e.cursor=0; e.anchor=0; e.oldSize= -1
+}
+fn save_edit(e:*KEdit) {
+    for i in 0..=e.size { e.saved[i]=e.text[i] }
+    e.oldSize=e.size; e.oldCursor=e.cursor; e.oldAnchor=e.anchor
+}
+pub fn k_undo(e:*KEdit) -> bool {
+    if e.oldSize<0 { return false }
+    let n=if e.oldSize>e.size { e.oldSize } else { e.size }
+    for i in 0..=n {
+        let a=if i<=e.size { e.text[i] as i64 } else { 0 }
+        if i<=e.oldSize { e.text[i]=e.saved[i] }
+        e.saved[i]=a as u8
+    }
+    let size=e.size; let cur=e.cursor; let anchor=e.anchor
+    e.size=e.oldSize; e.cursor=e.oldCursor; e.anchor=e.oldAnchor
+    e.oldSize=size; e.oldCursor=cur; e.oldAnchor=anchor
+    return true
+}
+pub fn k_move(e:*KEdit,direction:i64,selecting:bool) {
+    if direction<0 and e.cursor>0 {
+        e.cursor-=1
+        while e.cursor>0 and (e.text[e.cursor]&192)==128 { e.cursor-=1 }
+    } elif direction>0 and e.cursor<e.size {
+        e.cursor+=1
+        while e.cursor<e.size and (e.text[e.cursor]&192)==128 { e.cursor+=1 }
+    }
+    if not selecting { e.anchor=e.cursor }
+}
+pub fn k_select_all(e:*KEdit) { e.anchor=0; e.cursor=e.size }
+fn erase_range(e:*KEdit) {
+    let a=if e.anchor<e.cursor { e.anchor } else { e.cursor }
+    let b=e.cursor+e.anchor-a
+    if b>a {
+        for i in b..=e.size { e.text[a+i-b]=e.text[i] }
+        e.size-=b-a; e.cursor=a; e.anchor=a
+    }
+}
+pub fn k_delete(e:*KEdit,back:bool) {
+    if e.cursor==e.anchor and ((back and e.cursor==0) or (not back and e.cursor==e.size)) { return }
+    save_edit(e)
+    if e.cursor==e.anchor { k_move(e,if back { -1 } else { 1 },true) }
+    erase_range(e)
+}
+pub fn k_insert(e:*KEdit,cp:i64) -> bool {
+    if cp<1 or cp>1114111 or (cp>=55296 and cp<=57343) { return false }
+    mut len:i64=1
+    if cp>=128 { len=2 }
+    if cp>=2048 { len=3 }
+    if cp>=65536 { len=4 }
+    let span=if e.anchor<e.cursor { e.cursor-e.anchor } else { e.anchor-e.cursor }
+    if e.size-span+len>4096 { return false }
+    save_edit(e)
+    erase_range(e)
+    mut j=e.size
+    while j>=e.cursor { e.text[j+len]=e.text[j]; j-=1 }
+    mut v=cp
+    mut i=len-1
+    while i>0 { e.text[e.cursor+i]=(128|(v&63)) as u8; v=v>>6; i-=1 }
+    if len==2 { v=v|192 }
+    if len==3 { v=v|224 }
+    if len==4 { v=v|240 }
+    e.text[e.cursor]=v as u8
+    e.size+=len; e.cursor+=len; e.anchor=e.cursor
+    return true
+}

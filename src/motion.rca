@@ -1,0 +1,45 @@
+// Times are milliseconds supplied by the host, not frame counts.
+pub struct KMotion {
+    pub start: i64
+    pub target: i64
+    pub since: i64
+    pub duration: i64
+}
+
+pub fn k_snap(m: *KMotion, v: i64) {
+    m.start = v
+    m.target = v
+    m.since = 0
+    m.duration = 0
+}
+
+pub fn k_sample(m: *KMotion, now: i64) -> i64 {
+    let elapsed = now - m.since
+    if m.duration <= 0 or elapsed >= m.duration { return m.target }
+    if elapsed <= 0 { return m.start }
+    let t = elapsed * 1024 / m.duration
+    let weight = t * t * (3072 - 2 * t) / 1048576
+    return m.start + (m.target - m.start) * weight / 1024
+}
+
+// Retarget from the current interpolated value, including mid-transition.
+pub fn k_animate(m: *KMotion, target: i64, now: i64, ms: i64) -> i64 {
+    if ms <= 0 { k_snap(m, target) }
+    if target != m.target {
+        m.start = k_sample(m, now)
+        m.since = now
+        m.duration = ms
+        m.target = target
+    }
+    return k_sample(m, now)
+}
+
+// Integer sine. One turn = 4096, unit amplitude = 1024.
+pub fn k_sin(angle: i64) -> i64 {
+    let p = angle & 4095
+    let x = p & 2047
+    let q = x * (2048 - x)
+    let y = 16384 * q / (20971520 - 4 * q)
+    if p >= 2048 { return -y }
+    return y
+}

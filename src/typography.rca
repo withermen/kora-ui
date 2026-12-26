@@ -1,0 +1,77 @@
+import atlas
+import font
+import paint
+
+pub const K_INTER16: i64 = 0
+pub const K_INTER18: i64 = 1
+pub const K_INTER20: i64 = 2
+pub const K_INTER24: i64 = 3
+pub const K_MANROPE18: i64 = 4
+pub const K_MANROPE22: i64 = 5
+pub const K_MANROPE30: i64 = 6
+pub const K_INTER80: i64 = 7
+
+fn k_face(face: i64) -> *u8 {
+    if face == 1 { return k_face1() }
+    if face == 2 { return k_face2() }
+    if face == 3 { return k_face3() }
+    if face == 4 { return k_face4() }
+    if face == 5 { return k_face5() }
+    if face == 6 { return k_face6() }
+    if face == 7 { return k_face7() }
+    return k_face0()
+}
+
+fn k_six(v: i64) -> i64 {
+    if v > 92 { return v - 49 }
+    return v - 48
+}
+
+fn k_pair(data: *u8, pos: i64) -> i64 {
+    return 64 * k_six(data[pos] as i64) + k_six(data[pos + 1] as i64)
+}
+
+fn k_offset(data: *u8, cp: i64) -> i64 {
+    let pos = 4 * k_index(cp)
+    return K_DATA + 4096 * k_pair(data, pos) + k_pair(data, pos + 2)
+}
+
+pub fn k_width(text: *u8, face: i64) -> i64 {
+    if text == null { return 0 }
+    let data = k_face(face)
+    mut pos: i64 = 0
+    mut pen: i64 = 0
+    while text[pos] != 0 {
+        let off = k_offset(data, k_codepoint(text, &pos))
+        pen += k_pair(data, off + 8)
+    }
+    return (pen + 8) / 16
+}
+
+// Baseline positioning keeps Turkish accents and descenders aligned.
+pub fn k_label(s: *KSurface, x: i64, baseline: i64, text: *u8, face: i64, color: i64) {
+    if text == null { return }
+    let data = k_face(face)
+    mut pos: i64 = 0
+    mut pen: i64 = 0
+    while text[pos] != 0 {
+        let off = k_offset(data, k_codepoint(text, &pos))
+        let w = k_pair(data, off)
+        let h = k_pair(data, off + 2)
+        let left = x + (pen + 8) / 16 + k_pair(data, off + 4) - 256
+        let top = baseline + k_pair(data, off + 6) - 256
+        pen += k_pair(data, off + 8)
+        mut idx = off + 10
+        for row in 0..h {
+            for col in 0..w {
+                let a = k_six(data[idx] as i64)
+                if a > 0 { k_over(s, left + col, top + row, color, (a * 256 + 31) / 63) }
+                idx += 1
+            }
+        }
+    }
+}
+
+pub fn k_center(s: *KSurface, cx: i64, baseline: i64, text: *u8, face: i64, color: i64) {
+    k_label(s, cx - k_width(text, face) / 2, baseline, text, face, color)
+}

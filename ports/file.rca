@@ -1,0 +1,39 @@
+// Host-only: the kernel edition neither imports this nor calls libc.
+extern "C" fn malloc(size:u64) -> *u8
+extern "C" fn free(buf:*u8)
+extern "C" fn fopen(name:*u8, mode:*u8) -> *u8
+extern "C" fn fwrite(data:*u8,size:u64,n:u64,stream:*u8) -> u64
+extern "C" fn fclose(stream:*u8) -> i32
+extern "C" fn puts(text:*u8) -> i32
+
+// 32-bit uncompressed BMP. Preserve existing exports by creating a new file.
+pub fn export_frame(p:*u32) -> bool {
+    mut name:[16]u8
+    let fmt="Forma-0000.bmp"
+    for i in 0..15 { name[i]=fmt[i] }
+    mut f: *u8=null
+    for j in 1..10000 {
+        name[6]=(48+j/1000) as u8
+        name[7]=(48+j/100%10) as u8
+        name[8]=(48+j/10%10) as u8
+        name[9]=(48+j%10) as u8
+        f=fopen(&name[0],"wbx")
+        if f!=null { break }
+    }
+    if f==null { return false }
+    mut header:[54]u8
+    for i in 0..54 { header[i]=0 }
+    header[0]=66; header[1]=77
+    header[2]=54; header[3]=128; header[4]=62
+    header[10]=54; header[14]=40
+    header[19]=5; header[22]=32; header[23]=3
+    header[26]=1; header[28]=32
+    mut ok=fwrite(&header[0],1,54,f)==54
+    for j in 0..800 {
+        let line=&p[(799-j)*1280]
+        if fwrite(line as *u8,1,5120,f)!=5120 { ok=false; break }
+    }
+    if fclose(f)!=0 { return false }
+    if ok { puts(&name[0]) }
+    return ok
+}

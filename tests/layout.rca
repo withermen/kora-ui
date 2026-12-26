@@ -1,0 +1,22 @@
+import src.lib
+fn main() -> i64 {
+    mut st: KStyle
+    if not k_css(&st, ".a { background: #f0b; gap: 8px; padding: 12px } .a { color: #ffffff; }", ".a") { return 1 }
+    if st.bg != 0xFF00BB or st.color != 0xffffff or st.pad != 12 or st.gap != 8 { return 2 }
+    if k_css(&st, ".a { gap: -4px }", ".a") or st.gap != 8 { return 3 }
+    mut styles: [3]KStyle
+    mut boxes: [3]KBox
+    mut parent: KBox
+    for j in 0..3 {
+        k_style(&styles[j])
+        styles[j].basis = 20
+        styles[j].grow = j
+    }
+    k_box(&parent, 0,0,400,90)
+    if not k_flex(&parent,&st,&styles[0],&boxes[0],3) { return 4 }
+    if boxes[1].w != 120 or boxes[2].w != 220 or boxes[2].x != 168 { return 5 }
+    st.column = true
+    if not k_flex(&parent,&st,&styles[0],&boxes[0],3) { return 6 }
+    if boxes[2].y + boxes[2].h != 78 { return 7 }
+    return 0
+}

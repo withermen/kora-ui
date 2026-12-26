@@ -1,0 +1,47 @@
+import resources
+extern "C" fn fopen(path: *u8, mode: *u8) -> *u8
+extern "C" fn fwrite(p: *u8, size: u64, count: u64, file: *u8) -> u64
+extern "C" fn fclose(file: *u8) -> i32
+
+// Real pointer input replay, with a small halo to show the click positions.
+fn event(app: *Focus, c: *Canvas, f: i64, start: i64, x: i64, y: i64) {
+    let n = f - start
+    let active = n >= 0 and n <= 6
+    let mx = if n >= -3 and n <= 10 { x } else { -1 }
+    focus_frame(app, &c.view, &c.cool, &c.warm, f * 1000 / 30, mx, y, active, 0)
+    if n >= 0 and n < 16 {
+        let r = 6 + n * 2
+        k_ring(&c.view, x, y, r, 2, 0xFFFFFF, 0xFFFFFF, 225 - 14 * n)
+        k_ring(&c.view, x, y, r + 2, 2, 0x121426, 0x121426, 146 - 9 * n)
+    }
+}
+
+fn main() -> i64 {
+    let p = malloc(16384000)
+    if p == null { return 1 }
+    defer free(p)
+    mut c: Canvas
+    if not canvas_init(&c, p) { return 2 }
+    mut app: Focus
+    focus_init(&app)
+    let file = fopen("build/replay.bgra", "wb")
+    if file == null { return 3 }
+    defer fclose(file)
+    for f in 0..390 {
+        if f < 75 { event(&app, &c, f, 22, 663, 625) }
+        elif f < 124 { event(&app, &c, f, 81, 118, 741) }
+        elif f < 172 { event(&app, &c, f, 137, 667, 622) }
+        elif f < 207 { event(&app, &c, f, 177, 648, 161) }
+        elif f < 241 { event(&app, &c, f, 215, 778, 161) }
+        elif f < 275 { event(&app, &c, f, 248, 660, 622) }
+        elif f < 313 { event(&app, &c, f, 280, 68, 741) }
+        elif f < 349 { event(&app, &c, f, 317, 765, 620) }
+        else { event(&app, &c, f, 353, 497, 158) }
+        if f == 120 and (not app.running or not app.warm) { return 5 }
+        if f == 200 and app.mode != 1 { return 6 }
+        if f == 260 and (app.mode != 2 or not app.running) { return 7 }
+        if f == 380 and (app.mode != 0 or app.running or app.warm) { return 8 }
+        if fwrite(p, 1, 4096000, file) != 4096000 { return 4 }
+    }
+    return 0
+}

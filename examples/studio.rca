@@ -1,0 +1,90 @@
+import landscape
+
+pub struct Studio {
+    pub ui: KUi
+    pub mode: i64
+    pub height: i64
+    pub trees: bool
+}
+
+fn defaults(app: *Studio) {
+    app.mode = 1
+    app.height = 58
+    app.trees = true
+}
+
+pub fn studio_init(app: *Studio) {
+    k_init(&app.ui)
+    defaults(app)
+}
+
+fn percent(s: *KSurface, value: i64, color: i64) {
+    mut buf: [5]u8
+    mut n: i64 = 0
+    if value == 100 {
+        buf[0] = 49
+        n = 1
+    }
+    if value >= 10 {
+        buf[n] = (48 + (value / 10) % 10) as u8
+        n += 1
+    }
+    buf[n] = (48 + value % 10) as u8
+    buf[n + 1] = 37
+    buf[n + 2] = 0
+    k_text(s, 724 - k_measure(&buf[0], 2), 467, &buf[0], 2, color)
+}
+
+pub fn studio_frame(app: *Studio, s: *KSurface, x: i64, y: i64, down: bool, key: i64) {
+    let oldMode = app.mode
+    let oldHeight = app.height
+    let oldTrees = app.trees
+    studio_paint(app, s, x, y, down, key)
+    // A late button (e.g. Reset) may change a control drawn earlier.
+    // Repaint once without replaying an input edge.
+    if oldMode != app.mode or oldHeight != app.height or oldTrees != app.trees {
+        studio_paint(app, s, x, y, down, 0)
+    }
+    landscape(s, app.mode, app.height, app.trees)
+}
+
+fn studio_paint(app: *Studio, s: *KSurface, x: i64, y: i64, down: bool, key: i64) {
+    let ui = &app.ui
+    k_begin(ui, s, x, y, down, key)
+    let bg: i64 = 0x171827
+    let muted: i64 = 0xA7A9C3
+    k_rect(s, 0, 0, s.width, s.height, bg)
+    // Three offset bars form the mark.
+    for i in 0..3 {
+        let color = k_mix(0xFFB487, 0xAE90FF, i * 128)
+        k_rect(s, 32 + i * 5, 24 + i * 13, 31, 9, color)
+    }
+    k_text(s, 93, 28, "KORA UI", 4, ui.text)
+    k_rect(s, 288, 27, 2, 30, ui.hover)
+    k_text(s, 314, 35, "PİKSEL ATÖLYESİ", 2, muted)
+    k_round(s, 772, 24, 156, 36, 18, ui.panel)
+    k_round(s, 789, 36, 12, 12, 6, 0x8DE6BC)
+    k_text(s, 810, 35, "ROCA 0.1", 2, ui.text)
+    k_text(s, 32, 467, "VAKİT", 2, muted)
+    k_text(s, 444, 467, "YÜKSEKLİK", 2, muted)
+    k_text(s, 786, 467, "ORMAN", 2, muted)
+    mut row: KStack
+    k_stack(&row, 32, 10)
+    if k_button(ui, 1, k_take(&row, 114), 498, 114, 48, "GÜNDÜZ", app.mode == 0) { app.mode = 0 }
+    if k_button(ui, 2, k_take(&row, 114), 498, 114, 48, "AKŞAM", app.mode == 1) { app.mode = 1 }
+    if k_button(ui, 3, k_take(&row, 114), 498, 114, 48, "GECE", app.mode == 2) { app.mode = 2 }
+    app.height = k_slider(ui, 4, 440, 506, 290, app.height)
+    percent(s, app.height, ui.accent)
+    app.trees = k_toggle(ui, 5, 786, 507, app.trees)
+    let state = if app.trees { "AÇIK" } else { "KAPALI" }
+    k_text(s, 858, 515, state, 2, ui.text)
+    k_rect(s, 32, 573, 896, 2, ui.panel)
+    k_text(s, 32, 601, "TAB", 2, ui.accent)
+    k_text(s, 82, 601, "ODAK", 2, muted)
+    k_text(s, 166, 601, "ENTER", 2, ui.accent)
+    k_text(s, 238, 601, "SEÇ", 2, muted)
+    k_text(s, 310, 601, "< >", 2, ui.accent)
+    k_text(s, 357, 601, "AYARLA", 2, muted)
+    if k_button(ui, 6, 796, 589, 132, 38, "SIFIRLA", false) { defaults(app) }
+    k_end(ui)
+}

@@ -1,0 +1,135 @@
+import surface
+
+// Original 5 x 7 capitals. Top row first, five bits per row.
+fn k_glyph(cp: i64) -> i64 {
+    if cp == 32 { return 0 }
+    if cp == 65 { return 0x3a31fc631 } // A
+    if cp == 66 { return 0x7a31f463e } // B
+    if cp == 67 { return 0x3e108420f } // C
+    if cp == 68 { return 0x7a318c63e } // D
+    if cp == 69 { return 0x7e10f421f } // E
+    if cp == 70 { return 0x7e10f4210 } // F
+    if cp == 71 { return 0x3e10bc62f } // G
+    if cp == 72 { return 0x4631fc631 } // H
+    if cp == 73 { return 0x7c842109f } // I
+    if cp == 74 { return 0x1c4210a4c } // J
+    if cp == 75 { return 0x4654c5251 } // K
+    if cp == 76 { return 0x42108421f } // L
+    if cp == 77 { return 0x4775ac631 } // M
+    if cp == 78 { return 0x47359c631 } // N
+    if cp == 79 { return 0x3a318c62e } // O
+    if cp == 80 { return 0x7a31f4210 } // P
+    if cp == 81 { return 0x3a318d64d } // Q
+    if cp == 82 { return 0x7a31f5251 } // R
+    if cp == 83 { return 0x3e107043e } // S
+    if cp == 84 { return 0x7c8421084 } // T
+    if cp == 85 { return 0x46318c62e } // U
+    if cp == 86 { return 0x46318c544 } // V
+    if cp == 87 { return 0x4631ad6aa } // W
+    if cp == 88 { return 0x462a22a31 } // X
+    if cp == 89 { return 0x462a21084 } // Y
+    if cp == 90 { return 0x7c222221f } // Z
+    if cp == 199 { return 0x3e10841e4 } // Ç
+    if cp == 350 { return 0x3e0e087c4 } // Ş
+    if cp == 304 { return 0x101f2109f } // İ
+    if cp == 286 { return 0x288f85e2f } // Ğ
+    if cp == 220 { return 0x28118c62e } // Ü
+    if cp == 214 { return 0x280e8c62e } // Ö
+    if cp == 48 { return 0x3a33ae62e } // 0
+    if cp == 49 { return 0x11842108e } // 1
+    if cp == 50 { return 0x78217421f } // 2
+    if cp == 51 { return 0x78217043e } // 3
+    if cp == 52 { return 0x8ca97c42 } // 4
+    if cp == 53 { return 0x7e10f043e } // 5
+    if cp == 54 { return 0x3a10f462e } // 6
+    if cp == 55 { return 0x7c2222108 } // 7
+    if cp == 56 { return 0x3a317462e } // 8
+    if cp == 57 { return 0x3a317842e } // 9
+    if cp == 46 { return 0x18c } // .
+    if cp == 58 { return 0x18c03180 } // :
+    if cp == 45 { return 0xf8000 } // -
+    if cp == 43 { return 0x84f9080 } // +
+    if cp == 47 { return 0x42222210 } // /
+    if cp == 37 { return 0x672222273 } // %
+    if cp == 33 { return 0x108421004 } // !
+    if cp == 63 { return 0x3a2111004 } // ?
+    if cp == 60 { return 0x88882082 } // <
+    if cp == 62 { return 0x208208888 } // >
+    if cp == 91 { return 0x39084210e } // [
+    if cp == 93 { return 0x38421084e } // ]
+    if cp == 95 { return 0x1f } // _
+    if cp == 124 { return 0x108421084 } // |
+    if cp == 44 { return 0x88 } // ,
+    if cp == 61 { return 0x1f07c00 } // =
+    return 0x7e318c63f
+}
+
+// Decode one UTF-8 sequence. Unsupported scalars map to one replacement box.
+pub fn k_codepoint(text: *u8, offset: *i64) -> i64 {
+    let start = *offset
+    let b = text[start] as i64
+    mut pos = start + 1
+    mut cp = b
+    if b >= 192 and b < 248 {
+        mut count: i64 = 1
+        cp = b & 31
+        if b >= 224 {
+            count = 2
+            cp = b & 15
+        }
+        if b >= 240 {
+            count = 3
+            cp = b & 7
+        }
+        while count > 0 {
+            let tail = text[pos] as i64
+            if tail < 128 or tail > 191 {
+                cp = 65533
+                break
+            }
+            cp = cp * 64 + (tail & 63)
+            pos += 1
+            count -= 1
+        }
+    }
+    *offset = pos
+    return cp
+}
+
+fn k_next(text: *u8, offset: *i64) -> i64 {
+    let cp = k_codepoint(text, offset)
+    if cp >= 97 and cp <= 122 { return cp - 32 }
+    if cp == 305 { return 73 }
+    if cp == 351 or cp == 287 { return cp - 1 }
+    if cp == 231 or cp == 246 or cp == 252 { return cp - 32 }
+    return cp
+}
+
+pub fn k_measure(text: *u8, scale: i64) -> i64 {
+    if text == null or scale < 1 { return 0 }
+    mut pos: i64 = 0
+    mut n: i64 = 0
+    while text[pos] != 0 {
+        k_next(text, &pos)
+        n += 1
+    }
+    if n == 0 { return 0 }
+    return (n * 6 - 1) * scale
+}
+
+pub fn k_text(s: *KSurface, x: i64, y: i64, text: *u8, scale: i64, color: i64) {
+    if text == null or scale < 1 { return }
+    mut pos: i64 = 0
+    mut pen = x
+    while text[pos] != 0 and pen < s.right {
+        let bits = k_glyph(k_next(text, &pos))
+        for row in 0..7 {
+            for col in 0..5 {
+                if ((bits >> (34 - row * 5 - col)) & 1) != 0 {
+                    k_rect(s, pen + col * scale, y + row * scale, scale, scale, color)
+                }
+            }
+        }
+        pen += 6 * scale
+    }
+}

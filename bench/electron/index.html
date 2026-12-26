@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>KoraNoteBench</title><style>*{margin:0}body{color:white;background:#151523;font:18px sans-serif}h1{position:absolute;left:40px;top:36px;font:bold 26px sans-serif}article{position:absolute;inset:96px 36px 36px;background:#262636;border-radius:18px;padding:24px}aside{position:absolute;top:42px;right:36px;background:#b89afa;width:100px;height:20px;border-radius:10px}</style>
+<h1>Notlar</h1><article></article><aside></aside>
+<script>
+let v="";window.onkeydown=e=>{if(e.key==="Escape"){window.close();return}if(e.key==="Backspace")v=v.slice(0,-1);else if(/^[a-z ]$/.test(e.key)&&v.length<48)v+=e.key;else return;document.querySelector("article").textContent=v;document.querySelector("aside").style.background=v.length%2?"#48ccac":"#b89afa"};
+</script>

@@ -1,0 +1,213 @@
+import typography
+import motion
+
+pub const K_TAB: i64 = 9
+pub const K_ENTER: i64 = 13
+pub const K_SPACE: i64 = 32
+pub const K_LEFT: i64 = 256
+pub const K_RIGHT: i64 = 257
+pub const K_CANCEL: i64 = 258
+
+pub struct KUi {
+    pub screen: *KSurface
+    pub x: i64
+    pub y: i64
+    pub down: bool
+    pub pressed: bool
+    pub released: bool
+    pub key: i64
+    pub hot: i64
+    pub active: i64
+    pub focus: i64
+    pub keyboard: bool
+    pub first: i64
+    pub last: i64
+    pub advance: bool
+    pub seen: bool
+    pub accent: i64
+    pub panel: i64
+    pub hover: i64
+    pub text: i64
+    pub onAccent: i64
+}
+
+pub fn k_init(ui: *KUi) {
+    ui.down = false
+    ui.active = 0
+    ui.focus = 0
+    ui.keyboard = false
+    ui.last = 0
+    ui.accent = 0xFFB487
+    ui.panel = 0x2E2F46
+    ui.hover = 0x444562
+    ui.text = 0xF6F1E8
+    ui.onAccent = 0x201E30
+}
+
+// Call once per event, including distinct press and release events.
+pub fn k_begin(ui: *KUi, s: *KSurface, x: i64, y: i64, down: bool, key: i64) {
+    ui.screen = s
+    ui.x = x
+    ui.y = y
+    ui.pressed = down and not ui.down
+    ui.released = not down and ui.down
+    ui.down = down
+    ui.key = key
+    ui.hot = 0
+    ui.first = 0
+    ui.seen = false
+    if key == K_CANCEL or ui.pressed {
+        ui.active = 0
+        ui.focus = 0
+        ui.keyboard = false
+    }
+    if key == K_CANCEL {
+        ui.pressed = false
+        ui.down = false
+    }
+    if key == K_TAB {
+        ui.keyboard = true
+        if ui.focus == ui.last { ui.focus = 0 }
+    }
+    ui.advance = key == K_TAB and ui.focus == 0
+    ui.last = 0
+}
+
+pub fn k_end(ui: *KUi) {
+    if not ui.down { ui.active = 0 }
+    if not ui.seen { ui.focus = 0 }
+    if ui.advance { ui.focus = ui.first }
+}
+
+pub fn k_item(ui: *KUi, id: i64, x: i64, y: i64, w: i64, h: i64) -> bool {
+    if id <= 0 or w < 1 or h < 1 { return false }
+    if ui.first == 0 { ui.first = id }
+    ui.last = id
+    if ui.advance {
+        ui.focus = id
+        ui.advance = false
+    } elif ui.key == K_TAB and ui.focus == id {
+        ui.advance = true
+    }
+    let s = ui.screen
+    let inside = ui.x >= x and ui.y >= y and ui.x < x + w and ui.y < y + h
+    if inside and ui.hot == 0 and ui.x >= s.left and ui.x < s.right and ui.y >= s.top and ui.y < s.bottom {
+        ui.hot = id
+        if ui.pressed {
+            ui.active = id
+            ui.focus = id
+        }
+    }
+    if ui.focus == id {
+        ui.seen = true
+        if ui.keyboard and not ui.advance {
+            k_fill(s, x - 3, y - 3, w + 6, h + 6, 9, ui.text, 256)
+            k_fill(s, x - 2, y - 2, w + 4, h + 4, 8, ui.onAccent, 256)
+        }
+        if ui.key == K_SPACE or ui.key == K_ENTER { return true }
+    }
+    return ui.released and ui.active == id and ui.hot == id
+}
+
+pub fn k_button(ui: *KUi, id: i64, x: i64, y: i64, w: i64, h: i64, label: *u8, selected: bool) -> bool {
+    let hit = k_item(ui, id, x, y, w, h)
+    mut bg = ui.panel
+    mut fg = ui.text
+    if ui.hot == id { bg = ui.hover }
+    if selected or hit {
+        bg = ui.accent
+        fg = ui.onAccent
+    }
+    if ui.active == id and ui.down { bg = k_mix(bg, ui.text, 64) }
+    k_fill(ui.screen, x, y, w, h, 10, bg, 256)
+    let face = if h >= 36 { K_MANROPE18 } else { K_INTER16 }
+    if k_width(label, face) <= w and h >= 20 {
+        k_center(ui.screen, x + w / 2, y + h / 2 + 6, label, face, fg)
+    }
+    return hit
+}
+
+pub fn k_toggle(ui: *KUi, id: i64, x: i64, y: i64, value: bool) -> bool {
+    mut next = value
+    if k_item(ui, id, x, y, 56, 30) { next = not value }
+    mut bg = ui.hover
+    mut dot = ui.text
+    mut at = x + 4
+    if next {
+        bg = ui.accent
+        dot = ui.onAccent
+        at += 26
+    }
+    if ui.hot == id { bg = k_mix(bg, ui.text, 52) }
+    k_fill(ui.screen, x, y, 56, 30, 15, bg, 256)
+    k_fill(ui.screen, at, y + 4, 22, 22, 11, dot, 256)
+    return next
+}
+
+// Normalized integer range. Keep capture even outside the track.
+pub fn k_slider(ui: *KUi, id: i64, x: i64, y: i64, w: i64, value: i64) -> i64 {
+    mut v = k_clamp(value, 0, 100)
+    if w < 24 { return v }
+    k_item(ui, id, x, y, w, 32)
+    let span = w - 20
+    if ui.active == id {
+        v = (k_clamp(ui.x - x - 10, 0, span) * 100 + span / 2) / span
+    } elif ui.focus == id {
+        if ui.key == K_LEFT { v = k_clamp(v - 1, 0, 100) }
+        if ui.key == K_RIGHT { v = k_clamp(v + 1, 0, 100) }
+    }
+    let filled = (v * span + 50) / 100
+    let s = ui.screen
+    k_fill(s, x + 6, y + 12, w - 12, 8, 4, ui.hover, 256)
+    k_fill(s, x + 6, y + 12, filled + 5, 8, 4, ui.accent, 256)
+    k_fill(s, x + filled, y + 6, 20, 20, 10, ui.text, 256)
+    if ui.hot == id or ui.active == id {
+        k_fill(s, x + filled + 5, y + 11, 10, 10, 5, ui.onAccent, 256)
+    }
+    return v
+}
+
+pub struct KStack {
+    pub cursor: i64
+    pub gap: i64
+}
+
+pub fn k_stack(stack: *KStack, start: i64, gap: i64) {
+    stack.cursor = start
+    stack.gap = gap
+}
+
+pub fn k_take(stack: *KStack, size: i64) -> i64 {
+    let old = stack.cursor
+    stack.cursor += size + stack.gap
+    return old
+}
+
+// The host keeps one KMotion per independently animated widget.
+pub fn k_switch(ui: *KUi, id: i64, x: i64, y: i64, value: bool, m: *KMotion, now: i64) -> bool {
+    mut next = value
+    if k_item(ui, id, x, y, 52, 30) { next = not value }
+    let target = if next { 256 } else { 0 }
+    let t = k_animate(m, target, now, 210)
+    let fill = k_mix(ui.hover, ui.accent, t)
+    k_fill(ui.screen, x, y, 52, 30, 15, fill, 256)
+    let at = x + 4 + (22 * t + 128) / 256
+    k_shadow(ui.screen, at, y + 6, 22, 22, 11, 4, 0x13152D, 70)
+    k_fill(ui.screen, at, y + 4, 22, 22, 11, 0xFFFFFF, 256)
+    return next
+}
+
+pub fn k_pill(ui: *KUi, id: i64, x: i64, y: i64, w: i64, h: i64, text: *u8, m: *KMotion, now: i64) -> bool {
+    let hit = k_item(ui, id, x, y, w, h)
+    mut target: i64 = 0
+    if ui.hot == id { target = 100 }
+    if ui.active == id and ui.down { target = 256 }
+    let t = k_animate(m, target, now, 110)
+    let b = t * 3 / 256
+    k_shadow(ui.screen, x, y + 6, w, h, h / 2, 14, 0x080825, 64)
+    k_fill(ui.screen, x + b, y + b, w - 2 * b, h - 2 * b, h / 2, k_mix(ui.accent, ui.text, t / 2), 256)
+    if k_width(text, K_MANROPE18) + 8 <= w and h >= 24 {
+        k_center(ui.screen, x + w / 2, y + h / 2 + 6, text, K_MANROPE18, ui.onAccent)
+    }
+    return hit
+}

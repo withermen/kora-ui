@@ -1,0 +1,29 @@
+import examples.studio
+
+fn main() -> i64 {
+    mut data: [32]u32
+    mut s: KSurface
+    // Render on a tiny clipped target so this also checks geometry independence.
+    if not k_surface(&s, &data[0], 32, 8, 4, 8) { return 1 }
+    mut ui: KUi
+    k_init(&ui)
+    k_begin(&ui, &s, 3, 1, true, 0)
+    if k_button(&ui, 1, 0, 0, 8, 4, "A", false) { return 2 }
+    k_end(&ui)
+    k_begin(&ui, &s, 8, 1, false, 0)
+    if k_button(&ui, 1, 0, 0, 8, 4, "A", false) { return 3 }
+    k_end(&ui)
+    k_begin(&ui, &s, 3, 1, true, 0)
+    k_button(&ui, 1, 0, 0, 8, 4, "A", false)
+    k_end(&ui)
+    k_begin(&ui, &s, 3, 1, false, K_CANCEL)
+    if k_button(&ui, 1, 0, 0, 8, 4, "A", false) { return 4 }
+    k_end(&ui)
+    if ui.active != 0 or ui.focus != 0 { return 5 }
+    k_clip(&s, 4, 0, 4, 4)
+    k_begin(&ui, &s, 3, 1, true, 0)
+    k_button(&ui, 1, 0, 0, 8, 4, "A", false)
+    k_end(&ui)
+    if ui.active != 0 { return 6 }
+    return 0
+}

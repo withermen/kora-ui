@@ -1,0 +1,263 @@
+import knot
+import src.lib
+pub struct Desktop5 {
+    pub px:i64
+    pub py:i64
+    pub nx:i64
+    pub ny:i64
+    pub active:i64
+    pub drag:i64
+    pub dx:i64
+    pub dy:i64
+    pub planet:bool
+    pub notes:bool
+    pub down:bool
+    pub warm:bool
+    pub tilt:i64
+    pub palette:i64
+    pub edit:KEdit
+    pub image:*u32
+    pub dirty:bool
+    pub paperDirty:bool
+}
+pub fn desk_init(d:*Desktop5,image:*u32) {
+    d.px=60; d.py=125; d.nx=808; d.ny=167
+    d.active=1; d.drag=0; d.planet=true; d.notes=true
+    d.down=false; d.warm=false; d.tilt=0; d.palette=2
+    k_edit(&d.edit); d.image=image
+    d.dirty=true; d.paperDirty=true
+}
+pub fn desk_paper(s:*KSurface,warm:bool) {
+    let p=s.pixels
+    for x in 0..1280 {
+        let t=x/5
+        let a=if warm { 0x4F2847 } else { 0x061827 }
+        let b=if warm { 0xFA7860 } else { k_mix(0x018786,0x594CBF,t) }
+        let c=if warm { 0xFFC188 } else { k_mix(0x90FFD1,0x8FCBFF,t) }
+        let r=320+k_sin(2*x-700)*209/1024
+        let f=560+k_sin(x*3-520)*167/1024
+        for y in 0..800 {
+            let h=y-r
+            let v=y-f
+            let base=k_mix(a,b,(h+380)*2/3)
+            let first=k_mix(base,c,k_clamp(h+160,0,160)*8/5)
+            let mid=k_mix(first,a,k_clamp(h*22,0,k_clamp(224-h/2,0,224)))
+            let crest=k_mix(mid,b,v+230)
+            let edge=k_mix(crest,c,(v+100)*2)
+            let fall=k_mix(a,b,180-v)
+            let col=k_mix(edge,fall,v*30)
+            let z=(x*311+y*6951)&65535
+            let noise=((z*z*3257+z*3947)>>12)&7
+            let out=k_mix(col,0x11132B,k_clamp((y-520)/2,0,150)+noise)
+            p[y*s.stride+x]=(0xFF000000|out) as u32
+        }
+    }
+}
+pub fn desk_trace(d:*Desktop5,depth:*i32) {
+    knot(d.image,depth,d.tilt,d.palette)
+    d.dirty=false
+}
+fn within(x:i64,y:i64,a:i64,b:i64,w:i64,h:i64) -> bool {
+    return x>=a and y>=b and x<a+w and y<b+h
+}
+fn show_app(d:*Desktop5,n:i64) {
+    d.active=n
+    if n==1 { d.planet=true }
+    if n==2 { d.notes=true }
+}
+fn hide_app(d:*Desktop5,n:i64) {
+    if n==1 { d.planet=false; d.active=if d.notes { 2 } else { 0 } }
+    if n==2 { d.notes=false; d.active=if d.planet { 1 } else { 0 } }
+}
+fn click_window(d:*Desktop5,n:i64,x:i64,y:i64) {
+    show_app(d,n)
+    let w=if n==1 { 708 } else { 404 }
+    let l=if n==1 { d.px } else { d.nx }
+    let top=if n==1 { d.py } else { d.ny }
+    if y<top+56 {
+        if x>=l+w-56 { hide_app(d,n); return }
+        d.drag=n; d.dx=x-l; d.dy=y-top
+    } elif n==1 {
+        if y>top+433 {
+            for i in 0..3 {
+                if within(x,y,l+520+i*56,top+440,44,48) { d.palette=i; d.dirty=true }
+            }
+        } else { d.drag=3; d.dx=x }
+    } elif y>=top+318 and x>l+290 {
+        k_select_all(&d.edit); k_delete(&d.edit,true)
+    }
+}
+pub fn desk_event(d:*Desktop5,x:i64,y:i64,down:bool,key:i64) {
+    if key==300 { show_app(d,1) }
+    elif key==301 { show_app(d,2) }
+    elif key==302 { d.warm=not d.warm; d.paperDirty=true }
+    elif key==27 { hide_app(d,d.active) }
+    elif key==9 {
+        if d.active==1 { show_app(d,2) } else { show_app(d,1) }
+    } elif d.active==2 {
+        let e=&d.edit
+        if key==8 { k_delete(e,true) }
+        elif key==127 { k_delete(e,false) }
+        elif key==K_LEFT or key==K_RIGHT { k_move(e,if key==K_LEFT { -1 } else { 1 },false) }
+        elif key==1 { k_select_all(e) }
+        elif key==26 { k_undo(e) }
+        elif key==13 { k_insert(e,10) }
+        elif key>=32 and key<=126 { k_insert(e,key) }
+        elif key>=4096 { k_insert(e,key-4096) }
+    } elif d.active==1 {
+        if key==K_LEFT or key==K_RIGHT {
+            d.tilt+=if key==K_RIGHT { 60 } else { -60 }
+            d.dirty=true
+        }
+        if key==32 { d.palette=(d.palette+1)%3; d.dirty=true }
+    }
+    if down and not d.down {
+        let p=d.planet and within(x,y,d.px,d.py,708,502)
+        let n=d.notes and within(x,y,d.nx,d.ny,404,374)
+        if within(x,y,515,688,250,88) {
+            if x<600 { show_app(d,1) }
+            elif x<680 { show_app(d,2) }
+            else { d.warm=not d.warm; d.paperDirty=true }
+        } elif p and (not n or d.active==1) { click_window(d,1,x,y) }
+        elif n { click_window(d,2,x,y) }
+    }
+    if down and d.drag==1 { d.px=k_clamp(x-d.dx,0,572); d.py=k_clamp(y-d.dy,57,180) }
+    if down and d.drag==2 { d.nx=k_clamp(x-d.dx,0,876); d.ny=k_clamp(y-d.dy,57,308) }
+    if down and d.drag==3 and x!=d.dx { d.tilt+=(x-d.dx)*2; d.dx=x; d.dirty=true }
+    if not down { d.drag=0 }
+    d.down=down
+}
+fn close_btn(s:*KSurface,x:i64,y:i64,ink:i64) {
+    let icon="<svg viewBox='0 0 24 24'><path d='M6 6 L18 18' stroke='currentColor' stroke-width='2'/><path d='M6 18 L18 6' stroke='currentColor' stroke-width='2'/></svg>"
+    k_svg(s,icon,x,y,22,22,ink)
+}
+fn orbit_icon(s:*KSurface,x:i64,y:i64,size:i64,c:i64) {
+    let icon="<svg viewBox='0 0 48 48'><circle cx='24' cy='24' r='14' fill='currentColor'/><path d='M11 23 Q-2 32 4 35 Q11 40 35 24 Q53 10 37 14' stroke='currentColor' stroke-width='2.5' fill='none'/><path d='M8 32 Q25 28 38 16' stroke='#473779' stroke-width='2' fill='none'/></svg>"
+    k_svg(s,icon,x,y,size,size,c)
+}
+fn planet_window(s:*KSurface,d:*Desktop5) {
+    let x=d.px
+    let y=d.py
+    k_shadow(s,x,y+14,708,502,26,54,0x0D0923,110)
+    k_fill(s,x,y,708,502,26,0xABA5CF,178)
+    k_fill(s,x+1,y+1,706,500,25,0x181827,250)
+    orbit_icon(s,x+20,y+13,31,0xBDAAFF)
+    k_label(s,x+62,y+36,"Düğüm",K_MANROPE18,0xFFFFFF)
+    k_label(s,x+164,y+36,"3B model",K_INTER16,0xABA7C2)
+    close_btn(s,x+660,y+17,0xD9D5E5)
+    desk_image(s,d)
+    k_label(s,x+26,y+473,"Modeli döndürmek için sürükle",K_INTER16,0xC7C4D6)
+    for i in 0..3 {
+        let xx=x+542+56*i
+        mut c:i64=0xED9360
+        if i==1 { c=0x36C2CB }
+        if i==2 { c=0xA25BED }
+        if i==d.palette { k_ring(s,xx,y+467,20,2,0xFFFFFF,0xFFFFFF,250) }
+        k_ring(s,xx,y+467,14,14,k_mix(c,0xFFFFFF,120),c,256)
+    }
+}
+pub fn desk_image(s:*KSurface,d:*Desktop5) {
+    let x=d.px
+    let y=d.py
+    let src=d.image as *u64
+    for j in 0..376 {
+        let off=(y+56+j)*s.stride+x+18
+        let row=(&s.pixels[off]) as *u64
+        for i in 0..336 {
+            row[i]=src[j*336+i]
+        }
+    }
+
+}
+fn notes_window(s:*KSurface,d:*Desktop5) {
+    let x=d.nx
+    let y=d.ny
+    k_shadow(s,x,y+18,404,374,24,48,0x1D112A,100)
+    k_fill(s,x,y,404,374,24,0xF5FCFB,256)
+    k_fill(s,x,y,404,58,24,0x9CF0D9,256)
+    k_rect(s,x,y+31,404,27,0x9CF0D9)
+    let note="<svg viewBox='0 0 24 24'><rect x='4' y='3' width='16' height='18' rx='3'/><rect x='7' y='8' width='10' height='2' fill='#FFE1A2'/><rect x='7' y='13' width='7' height='2' fill='#FFE1A2'/></svg>"
+    k_svg(s,note,x+19,y+15,28,28,0x105449)
+    k_label(s,x+56,y+36,"Notlar",K_MANROPE18,0x153A37)
+    close_btn(s,x+358,y+17,0x574334)
+    k_label(s,x+24,y+106,"Tasarım günlüğü",K_MANROPE30,0x302B32)
+    desk_text(s,d)
+    k_rect(s,x+24,y+317,356,1,0xE2D7CB)
+    k_label(s,x+24,y+350,"F4   TR / US",K_INTER16,0x497269)
+    k_label(s,x+312,y+350,"Temizle",K_INTER16,0x067967)
+}
+pub fn desk_text(s:*KSurface,d:*Desktop5) {
+    let x=d.nx
+    let y=d.ny
+    k_rect(s,x+18,y+118,368,195,0xF5FCFB)
+    let e=&d.edit
+    if e.size==0 { k_label(s,x+27,y+151,"Bir not yaz…",K_INTER18,0x819B97) }
+    // First pass determines the row containing the caret, second pass draws.
+    mut scroll:i64=0
+    for pass in 0..2 {
+        mut pos:i64=0
+        mut row:i64=0
+        mut pen:i64=0
+        mut glyph:[5]u8
+        while pos<=e.size {
+            let start=pos
+            let cp=if start<e.size { k_codepoint(&e.text[0],&pos) } else { 0 }
+            let n=pos-start
+            for i in 0..n { glyph[i]=e.text[start+i] }
+            glyph[n]=0
+            let w=if cp==10 { 0 } else { k_width(&glyph[0],K_INTER18) }
+            if pen+w>344 { row+=1; pen=0 }
+            if pass==0 and start==e.cursor { scroll=k_clamp(row-4,0,4096); break }
+            if pass==1 and row>=scroll {
+                if row>=scroll+5 { break }
+                let left=x+26+pen
+                let top=y+132+(row-scroll)*34
+                if d.active==2 and ((start>=e.anchor and start<e.cursor) or (start>=e.cursor and start<e.anchor)) { k_rect(s,left,top,w,24,0x99ECD9) }
+                if cp>10 { k_label(s,left,top+19,&glyph[0],K_INTER18,0x213C40) }
+                if start==e.cursor and d.active==2 { k_rect(s,left-1,top,2,23,0x147763) }
+            }
+            if cp==0 { break }
+            if cp==10 { row+=1; pen=0 } else { pen+=w }
+        }
+    }
+}
+fn dock(s:*KSurface,d:*Desktop5) {
+    k_shadow(s,515,700,250,88,29,18,0x101123,68)
+    k_fill(s,515,688,250,88,29,0xFFFFFF,100)
+    k_fill(s,516,689,248,86,28,0x1A1738,160)
+    k_fill(s,534,701,56,56,15,0x775CE6,256)
+    orbit_icon(s,538,705,48,0xFDF0FF)
+    k_fill(s,612,701,56,56,15,0xFFF8E8,256)
+    k_fill(s,612,701,56,24,12,0x63EBBD,256)
+    k_rect(s,612,714,56,8,0x63EBBD)
+    for i in 0..3 { k_rect(s,624,729+8*i,if i==2 { 20 } else { 32 },3,0xBEB1A4) }
+    k_fill(s,690,701,56,56,15,0xFF9266,256)
+    k_fill(s,706,711,24,24,12,0xFFF7B5,256)
+    k_fill(s,690,731,56,26,13,0xAA4980,256)
+    k_fill(s,690,735,56,22,11,0x743D92,256)
+    if d.planet { k_fill(s,559,763,6,6,3,0xFFFFFF,256) }
+    if d.notes { k_fill(s,637,763,6,6,3,0xFFFFFF,256) }
+}
+pub fn desk_paint(s:*KSurface,wall:*KSurface,d:*Desktop5) {
+    let a=wall.pixels as *u64
+    let b=s.pixels as *u64
+    for i in 0..512000 { b[i]=a[i] }
+    k_fill(s,0,0,1280,54,0,0x100E29,165)
+    for j in 0..3 { k_fill(s,26+j*3,15+j*9,24,6,3,k_mix(0xFFBD95,0xB596FF,j*128),256) }
+    k_label(s,73,35,"Kora",K_MANROPE22,0xFFFFFF)
+    k_rect(s,149,17,1,22,0x746F90)
+    k_label(s,172,34,"Studio   /   0.5.0",K_INTER18,0xEAE8FF)
+    k_label(s,900,33,"F1   Düğüm       F2   Notlar       F3   Tema",K_INTER16,0xF1EFFF)
+    if d.active==2 {
+        if d.planet { planet_window(s,d) }
+        if d.notes { notes_window(s,d) }
+    } else {
+        if d.notes { notes_window(s,d) }
+        if d.planet { planet_window(s,d) }
+    }
+    dock(s,d)
+}
+pub fn desk_cursor(s:*KSurface,mx:i64,my:i64) {
+    let cursor="<svg viewBox='0 0 24 28'><path d='M1 1 L22 16 L13 17 L17 25 L12 27 L8 19 L2 25 Z' fill='#ffffff' stroke='#171526' stroke-width='2'/></svg>"
+    k_svg(s,cursor,mx,my,21,25,0xFFFFFF)
+}

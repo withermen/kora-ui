@@ -1,0 +1,250 @@
+import aurora
+
+pub struct Focus {
+    pub ui: KUi
+    pub tab: KMotion
+    pub toggle: KMotion
+    pub theme: KMotion
+    pub button: KMotion
+    pub mode: i64
+    pub started: i64
+    pub elapsed: i64
+    pub running: bool
+    pub motion: bool
+    pub warm: bool
+    pub sessions: i64
+}
+
+pub fn focus_init(app: *Focus) {
+    k_init(&app.ui)
+    app.ui.hover = 0x555678
+    app.ui.accent = 0x44C6B2
+    app.ui.text = 0xFFFFFF
+    app.ui.onAccent = 0x181C35
+    app.mode = 0
+    app.started = 0
+    app.elapsed = 0
+    app.running = false
+    app.motion = true
+    app.warm = false
+    app.sessions = 0
+    k_snap(&app.tab, 0)
+    k_snap(&app.toggle, 256)
+    k_snap(&app.theme, 0)
+    k_snap(&app.button, 0)
+}
+
+fn duration(mode: i64) -> i64 {
+    if mode == 1 { return 300000 }
+    if mode == 2 { return 900000 }
+    return 1500000
+}
+
+fn reset_clock(app: *Focus) {
+    app.running = false
+    app.elapsed = 0
+}
+
+fn logo(s: *KSurface) {
+    for i in 0..7 {
+        let a = i * 4096 / 7
+        let x = 68 + k_sin(a) * 13 / 1024
+        let y = 60 - k_sin(a + 1024) * 13 / 1024
+        k_fill(s, x - 8, y - 8, 16, 16, 8, 0xFFFFFF, 235)
+    }
+    k_fill(s, 62, 54, 12, 12, 6, 0x393C7B, 256)
+    k_label(s, 102, 71, "Kora", K_MANROPE30, 0xFFFFFF)
+}
+
+fn tab_title(s: *KSurface, n: i64, pos: i64, text: *u8) {
+    let d = k_clamp((n * 142 - pos) * (n * 142 - pos) / 64, 0, 256)
+    let ink = k_mix(0x171D3B, 0xF3F5FF, d)
+    k_center(s, 498 + 142 * n, 165, text, K_MANROPE18, ink)
+}
+
+fn tabs(app: *Focus, s: *KSurface, now: i64) {
+    let ui = &app.ui
+    k_fill(s, 420, 128, 440, 60, 30, 0x070B29, 108)
+    for n in 0..3 {
+        let x = 427 + n * 142
+        if k_item(ui, n + 1, x, 135, 142, 46) and app.mode != n {
+            app.mode = n
+            reset_clock(app)
+        }
+        if ui.hot == n + 1 { k_fill(s, x, 135, 142, 46, 23, 0xFFFFFF, 24) }
+    }
+    let ms = if app.motion { 290 } else { 0 }
+    let pos = k_animate(&app.tab, app.mode * 142, now, ms)
+    k_shadow(s, 427 + pos, 138, 142, 46, 23, 8, 0x090928, 60)
+    k_fill(s, 427 + pos, 135, 142, 46, 23, 0xF7F9FF, 256)
+    tab_title(s, 0, pos, "Odak")
+    tab_title(s, 1, pos, "Kısa mola")
+    tab_title(s, 2, pos, "Uzun mola")
+}
+
+fn clock_face(app: *Focus, s: *KSurface, elapsed: i64, now: i64, accent: i64) {
+    let total = duration(app.mode)
+    let remain = (total - elapsed + 999) / 1000
+    let cx: i64 = 640
+    let cy: i64 = 382
+    let pulse = if app.motion { k_sin(now * 2) } else { 0 }
+    k_ring(s, cx, cy, 164, 1, 0xFFFFFF, 0xFFFFFF, 56)
+    k_ring(s, cx, cy, 154, 16, accent, 0xBBADFF, 18 + pulse / 90)
+    k_ring(s, cx, cy, 149, 5, accent, 0xCBC4FF, 256)
+    if app.motion and app.running {
+        // A comet follows the outer ring once every four seconds.
+        for i in 0..148 {
+            let a = now * 1024 / 1000 + i * 3
+            let x = cx * 256 + k_sin(a) * 164 / 4
+            let y = cy * 256 - k_sin(a + 1024) * 164 / 4
+            k_point(s, x, y, accent, i)
+            if i == 147 { k_fill(s, x / 256 - 3, y / 256 - 3, 6, 6, 3, accent, 256) }
+        }
+    }
+    for i in 0..60 {
+        let angle = i * 4096 / 60
+        let dx = k_sin(angle)
+        let dy = -k_sin(angle + 1024)
+        let big = i % 5 == 0
+        let n = if big { 11 } else { 5 }
+        for j in 0..n {
+            let r = 133 - j
+            let a = if big { 186 } else { 86 }
+            k_point(s, cx * 256 + dx * r / 4, cy * 256 + dy * r / 4, 0xFFFFFF, a)
+        }
+    }
+    let angle = elapsed * 4096 / total
+    let px = cx + k_sin(angle) * 147 / 1024
+    let py = cy - k_sin(angle + 1024) * 147 / 1024
+    k_fill(s, px - 16, py - 16, 32, 32, 16, accent, 56 + pulse / 28)
+    k_fill(s, px - 9, py - 9, 18, 18, 9, 0xFFFFFF, 256)
+    k_fill(s, px - 5, py - 5, 10, 10, 5, accent, 256)
+    mut digits: [6]u8
+    digits[0] = (48 + remain / 600) as u8
+    digits[1] = (48 + (remain / 60) % 10) as u8
+    digits[2] = 58
+    digits[3] = (48 + (remain % 60) / 10) as u8
+    digits[4] = (48 + remain % 10) as u8
+    digits[5] = 0
+    k_center(s, cx, 402, &digits[0], K_INTER80, 0xFFFFFF)
+    mut status = "Hazır"
+    if app.running { status = "Devam ediyor" }
+    elif elapsed == total { status = "Tamamlandı" }
+    elif elapsed > 0 { status = "Duraklatıldı" }
+    k_center(s, cx, 446, status, K_INTER18, 0xF3F6FF)
+}
+
+fn controls(app: *Focus, s: *KSurface, now: i64) {
+    let ui = &app.ui
+    if k_item(ui, 4, 485, 586, 230, 68) {
+        if app.running {
+            app.elapsed += now - app.started
+            app.running = false
+        } else {
+            if app.elapsed >= duration(app.mode) { app.elapsed = 0 }
+            app.started = now
+            app.running = true
+        }
+    }
+    if k_item(ui, 5, 731, 586, 68, 68) { reset_clock(app) }
+    let target = if ui.down and ui.active == 4 { 5 } else { 0 }
+    let ms = if app.motion { 110 } else { 0 }
+    let b = k_animate(&app.button, target, now, ms)
+    let color = if ui.hot == 4 { 0xE2F6FF } else { 0xF9FAFF }
+    k_shadow(s, 485, 596, 230, 68, 34, 21, 0x080B2D, 92)
+    k_fill(s, 485 + b, 586 + b, 230 - 2*b, 68 - 2*b, 34, color, 256)
+    let ink: i64 = 0x151937
+    mut action = "Başlat"
+    if app.elapsed > 0 and app.elapsed < duration(app.mode) { action = "Sürdür" }
+    if app.running { action = "Duraklat" }
+    let left = 600 - (k_width(action, K_MANROPE22) + 32) / 2
+    k_label(s, left + 32, 628, action, K_MANROPE22, ink)
+    if app.running {
+        k_fill(s, left, 611, 6, 18, 2, ink, 256)
+        k_fill(s, left + 10, 611, 6, 18, 2, ink, 256)
+    } else {
+        for i in 0..18 {
+            let len = if i < 9 { i * 2 } else { (17 - i) * 2 }
+            k_rect(s, left + 2, 611 + i, len, 1, ink)
+            k_over(s, left + len + 2, 611 + i, ink, 158)
+            k_over(s, left + len + 3, 611 + i, ink, 46)
+        }
+    }
+    let opacity = if ui.hot == 5 { 84 } else { 35 }
+    k_fill(s, 731, 586, 68, 68, 34, 0xFFFFFF, opacity)
+    k_ring(s, 765, 620, 34, 1, 0xFFFFFF, 0xFFFFFF, 100)
+    for i in 0..194 {
+        let a = i * 18 - 275
+        let x = 765 * 256 + k_sin(a) * 11 / 4
+        let y = 620 * 256 - k_sin(a + 1024) * 11 / 4
+        k_point(s, x, y, 0xFFFFFF, 246)
+        k_point(s, x + 256, y, 0xFFFFFF, 230)
+        k_point(s, x, y + 256, 0xFFFFFF, 230)
+    }
+    for j in 0..7 {
+        k_fill(s, 758 + j, 610 - j, 3, 3, 1, 0xFFFFFF, 256)
+        k_fill(s, 758 + j, 610 + j, 3, 3, 1, 0xFFFFFF, 256)
+    }
+}
+
+fn footer(app: *Focus, s: *KSurface) {
+    let ui = &app.ui
+    for i in 0..2 {
+        let x = 68 + i * 50
+        if k_item(ui, i + 7, x - 20, 721, 40, 40) { app.warm = i == 1 }
+        let selected = (i == 1) == app.warm
+        if selected or ui.hot == i + 7 { k_ring(s, x, 741, 20, 2, 0xFFFFFF, 0xFFFFFF, 230) }
+        let c1 = if i == 0 { 0x72FFFC } else { 0xFFD37E }
+        let c2 = if i == 0 { 0x8753E9 } else { 0xD4327A }
+        k_ring(s, x, 741, 15, 15, c1, c2, 256)
+    }
+    let name = if app.warm { "Gün batımı" } else { "Kutup ışıkları" }
+    k_label(s, 158, 748, name, K_INTER18, 0xFFFFFF)
+    let n = app.sessions
+    mut count: [4]u8
+    mut pos: i64 = 0
+    if n >= 100 {
+        count[0] = (48 + n / 100) as u8
+        pos = 1
+    }
+    if n >= 10 {
+        count[pos] = (48 + n / 10 % 10) as u8
+        pos += 1
+    }
+    count[pos] = (48 + n % 10) as u8
+    count[pos + 1] = 0
+    let label = "odak seansı"
+    let left = 1230 - k_width(label, K_INTER18)
+    k_label(s, left, 748, label, K_INTER18, 0xECE9FF)
+    let num = left - k_width(&count[0], K_MANROPE18) - 6
+    k_label(s, num, 748, &count[0], K_MANROPE18, 0xFFFFFF)
+    for i in 0..3 {
+        let h = 8 + i * 6
+        k_fill(s, num - 34 + i * 7, 751 - h, 4, h, 2, 0xB3E6FF, 256)
+    }
+}
+
+pub fn focus_frame(app: *Focus, s: *KSurface, cool: *KSurface, warm: *KSurface, now: i64, x: i64, y: i64, down: bool, key: i64) {
+    let ui = &app.ui
+    let ms = if app.motion { 580 } else { 0 }
+    let goal = if app.warm { 256 } else { 0 }
+    let blend = k_animate(&app.theme, goal, now, ms)
+    backdrop(s, cool, warm, blend)
+    let accent = k_mix(0x77FAF0, 0xFFD994, blend)
+    if app.running and now - app.started + app.elapsed >= duration(app.mode) {
+        app.elapsed = duration(app.mode)
+        app.running = false
+        if app.mode == 0 { app.sessions = k_clamp(app.sessions + 1, 0, 999) }
+    }
+    k_begin(ui, s, x, y, down, key)
+    logo(s)
+    tabs(app, s, now)
+    controls(app, s, now)
+    mut elapsed = app.elapsed
+    if app.running { elapsed += now - app.started }
+    clock_face(app, s, elapsed, now, accent)
+    k_label(s, 1067, 66, "Animasyon", K_INTER18, 0xFFFFFF)
+    app.motion = k_switch(ui, 6, 1178, 45, app.motion, &app.toggle, now)
+    footer(app, s)
+    k_end(ui)
+}

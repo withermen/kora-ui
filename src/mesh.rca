@@ -1,0 +1,65 @@
+import surface
+// Indexed, orthographic triangles. Larger Z is closer. Depth is tightly packed.
+pub struct KVertex {
+    pub x:i64
+    pub y:i64
+    pub z:i64
+    pub rgb:i64
+}
+pub struct KMeshTarget {
+    pub surface:*KSurface
+    pub depth:*i32
+}
+pub fn k_depth(m:*KMeshTarget,s:*KSurface,p:*i32,count:i64) -> bool {
+    if m==null or s==null or p==null or s.pixels==null or count<s.width*s.height { return false }
+    m.surface=s; m.depth=p
+    for i in 0..s.width*s.height { p[i]=-32769 }
+    return true
+}
+fn valid(v:*KVertex) -> bool {
+    return v.x>= -32768 and v.x<=32767 and v.y>= -32768 and v.y<=32767 and v.z>= -32768 and v.z<=32767
+}
+fn channel(a:i64,b:i64,c:i64,u:i64,v:i64,w:i64,area:i64) -> i64 {
+    return ((a&255)*u+(b&255)*v+(c&255)*w)/area
+}
+pub fn k_triangle(m:*KMeshTarget,a:*KVertex,b:*KVertex,c:*KVertex) {
+    if not valid(a) or not valid(b) or not valid(c) { return }
+    let s=m.surface
+    let area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
+    if area==0 { return }
+    let sign=if area<0 { -1 } else { 1 }
+    let total=area*sign
+    mut x0=k_clamp(a.x,s.left,s.right)
+    mut x1=k_clamp(a.x+1,s.left,s.right)
+    mut y0=k_clamp(a.y,s.top,s.bottom)
+    mut y1=k_clamp(a.y+1,s.top,s.bottom)
+    x0=k_clamp(b.x,s.left,x0); x0=k_clamp(c.x,s.left,x0)
+    x1=k_clamp(b.x+1,x1,s.right); x1=k_clamp(c.x+1,x1,s.right)
+    y0=k_clamp(b.y,s.top,y0); y0=k_clamp(c.y,s.top,y0)
+    y1=k_clamp(b.y+1,y1,s.bottom); y1=k_clamp(c.y+1,y1,s.bottom)
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let u=((b.x-x)*(c.y-y)-(b.y-y)*(c.x-x))*sign
+            let v=((c.x-x)*(a.y-y)-(c.y-y)*(a.x-x))*sign
+            let w=total-u-v
+            if u<0 or v<0 or w<0 { continue }
+            let z=(u*a.z+v*b.z+w*c.z)/total
+            let idx=y*s.width+x
+            if z<=(m.depth[idx] as i64) { continue }
+            m.depth[idx]=z as i32
+            let r=channel(a.rgb>>16,b.rgb>>16,c.rgb>>16,u,v,w,total)
+            let g=channel(a.rgb>>8,b.rgb>>8,c.rgb>>8,u,v,w,total)
+            let blue=channel(a.rgb,b.rgb,c.rgb,u,v,w,total)
+            s.pixels[y*s.stride+x]=(0xFF000000|(r<<16)|(g<<8)|blue) as u32
+        }
+    }
+}
+pub fn k_mesh(m:*KMeshTarget,vertices:*KVertex,n:i64,indices:*u32,count:i64) -> bool {
+    if m==null or vertices==null or indices==null or n<=0 or count<3 or count%3!=0 { return false }
+    for j in 0..count { if (indices[j] as i64)>=n { return false } }
+    for i in 0..count/3 {
+        let k=3*i
+        k_triangle(m,&vertices[indices[k] as i64],&vertices[indices[k+1] as i64],&vertices[indices[k+2] as i64])
+    }
+    return true
+}

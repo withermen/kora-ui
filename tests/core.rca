@@ -1,0 +1,29 @@
+import src.lib
+fn main() -> i64 {
+    mut s: KSurface
+    mut pixels: [124]u32
+    for i in 0..124 { pixels[i] = 17 }
+    if k_surface(&s, &pixels[2], 119, 10, 10, 12) { return 1 }
+    if k_surface(&s, &pixels[2], 120, 13, 10, 12) { return 2 }
+    if k_surface(&s, null, 120, 10, 10, 12) { return 3 }
+    k_rect(&s, 0, 0, 100, 100, 0)
+    if not k_surface(&s, &pixels[2], 120, 10, 10, 12) { return 4 }
+    k_rect(&s, -40, -35, 88, 67, 0x808080)
+    k_round(&s, 0, 0, 10, 10, 5, 0xabcdef)
+    if pixels[2] != (0xff808080 as u32) { return 5 }
+    if pixels[52] != (0xffabcdef as u32) { return 6 }
+    k_clip(&s, 2, 2, 3, 3)
+    k_rect(&s, -40, -35, 88, 67, 0x111111)
+    if pixels[28] != (0xff111111 as u32) { return 7 }
+    if pixels[31] == (0xff111111 as u32) { return 8 }
+    k_unclip(&s)
+    k_round(&s, -8, -7, 16, 16, 20, 0x303030)
+    k_text(&s, -1, -1, "ÇĞİÖŞÜ", 2, 0)
+    if pixels[0] != 17 or pixels[1] != 17 or pixels[122] != 17 or pixels[123] != 17 { return 9 }
+    for y in 0..10 {
+        if pixels[12 + y * 12] != 17 or pixels[13 + y * 12] != 17 { return 10 }
+    }
+    if k_measure("ÇĞİÖŞÜ", 2) != 70 or k_measure("", 2) != 0 { return 11 }
+    if k_mix(0x123456, 0x345678, 128) != 0x234567 { return 12 }
+    return 0
+}

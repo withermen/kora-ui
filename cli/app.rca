@@ -1,0 +1,45 @@
+import koraui
+struct Model {
+    tree:KTree
+    selected:KSignal
+    ticks:KSignal
+    surface:KSurface
+    motion:KMotion
+    clock:KClock
+}
+fn component(ctx:*u8,slot:i64) {
+    let m=ctx as *Model
+    let s=&m.surface
+    if slot==0 {
+        k_rect(s,0,0,800,500,0x121424)
+        k_label(s,64,88,"Kora Studio",K_MANROPE30,0xF5F4FF)
+        k_label(s,64,127,"Roca   /   0.5.0",K_INTER18,0xAEA9D2)
+        k_label(s,64,434,"Rengi değiştirmek için tıkla",K_INTER18,0xAAAACC)
+    } else {
+        let selected=k_read(&m.tree,&m.selected)
+        let now=k_read(&m.tree,&m.ticks)
+        let position=k_animate(&m.motion,selected*486,now,400)
+        k_round(s,64,173,672,180,30,0x242741)
+        k_ring(s,157+position,263,54,54,0xFFB3DA,k_mix(0x8763FF,0x23DCC0,position*256/486),256)
+    }
+}
+// Host retains the model and framebuffer across development reloads.
+// Re-bind function pointers when the old module has been unloaded.
+@export
+fn kora_tick(storage:*u8,pixels:*u32,us:i64,flags:i64) -> i64 {
+    let m=storage as *Model
+    if (flags&1)!=0 {
+        k_signal(&m.selected,0)
+        k_signal(&m.ticks,0)
+        k_snap(&m.motion,0)
+        k_clock(&m.clock,120,us)
+        k_surface(&m.surface,pixels,400000,800,500,800)
+    }
+    if (flags&3)!=0 { k_mount(&m.tree,storage,component,2) }
+    if (flags&4)!=0 { k_set(&m.tree,&m.selected,1-m.selected.value) }
+    if k_frame_due(&m.clock,us) and us/1000<=m.motion.since+420 {
+        k_set(&m.tree,&m.ticks,us/1000)
+    }
+    if (flags&4)!=0 { k_set(&m.tree,&m.ticks,us/1000) }
+    return k_flush(&m.tree)
+}

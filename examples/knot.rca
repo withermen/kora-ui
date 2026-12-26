@@ -1,0 +1,63 @@
+import src.lib
+// Closed 2:3 torus knot. Each pair of rings shares 24 edges.
+fn knot_row(row:*KVertex,t:i64,spin:i64,base:i64,light:i64) {
+    let x=(k_sin(t)+2*k_sin(2*t))*52/1024
+    let y=(k_sin(t+1024)-2*k_sin(2*t+1024))*48/1024
+    let z=k_sin(t*3)*59/1024
+    let dx=k_sin(t+1024)+4*k_sin(2*t+1024)
+    let dy=4*k_sin(2*t)-k_sin(t)
+    mut norm:i64=4096
+    for j in 0..5 { norm=(norm+(dx*dx+dy*dy)/norm)/2 }
+    let cs=k_sin(spin+1024)
+    let sn=k_sin(spin)
+    for j in 0..24 {
+        let angle=j*4096/24
+        let h=k_sin(angle+1024)
+        let a=dy*h/norm
+        let b= -dx*h/norm
+        let nz=k_sin(angle)
+        let nx=(a*cs-b*sn)/1024
+        let ny=(a*sn+b*cs)/1024
+        row[j].x=336+(x*cs-y*sn+nx*35)*13/10240
+        row[j].y=201+(x*sn+y*cs+ny*35)/1024
+        row[j].z=z+nz*35/1024
+        let diffuse=k_clamp((nz*5-ny*4-nx*2)/28,0,256)
+        let tint=k_mix(base,light,130+(y-x)/2+z)
+        let shaded=k_mix(0x120D35,tint,40+diffuse+z/2)
+        let shine=k_clamp((nz*8-ny*4-nx*2-8140)/5,0,205)
+        let rim=k_clamp(156-nz/2,0,156)
+        row[j].rgb=k_mix(k_mix(shaded,0xC3F7FF,rim),0xFFF8FA,shine)
+    }
+}
+pub fn knot(p:*u32,depth:*i32,tilt:i64,palette:i64) {
+    mut surface:KSurface
+    mut target:KMeshTarget
+    if not k_surface(&surface,p,252672,672,376,672) { return }
+    if not k_depth(&target,&surface,depth,252672) { return }
+    for y in 0..376 {
+        for x in 0..672 {
+            let v=255-((x-340)*(x-340)+(y-200)*(y-200))/410
+            let c=k_mix(0x100F21,0x2C2347,v)
+            p[y*672+x]=(0xFF000000|c) as u32
+            if y%24==20 and x%24==23 { p[y*672+x]=0xFF504963 }
+        }
+    }
+    mut base:i64=0xF65051
+    mut light:i64=0xFFCB71
+    if palette==1 { base=0x0666ED; light=0x5FFFD2 }
+    if palette==2 { base=0x733EFF; light=0xFF72BD }
+    mut verts:[48]KVertex
+    mut indices:[144]u32
+    for i in 0..24 {
+        let j=(i+1)%24
+        indices[i*6]=i as u32; indices[i*6+1]=j as u32; indices[i*6+2]=(i+24) as u32
+        indices[i*6+3]=j as u32; indices[i*6+4]=(j+24) as u32; indices[i*6+5]=(i+24) as u32
+    }
+    for i in 0..=160 {
+        knot_row(&verts[(i%2)*24],i*4096/160,tilt,base,light)
+        if i!=0 { k_mesh(&target,&verts[0],48,&indices[0],144) }
+    }
+    k_label(&surface,22,35,"K05",K_MANROPE18,0xBAABF3)
+    k_label(&surface,22,350,"7 680 üçgen",K_INTER16,0xBEB4D5)
+    k_label(&surface,543,350,"VirtIO GPU",K_INTER16,0xACA1CD)
+}

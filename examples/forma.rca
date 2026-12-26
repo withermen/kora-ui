@@ -1,0 +1,191 @@
+import sculpt
+pub struct Forma {
+    pub ui: KUi
+    pub model: Form
+    pub switcher: KMotion
+    pub sheet: KStyle
+    pub page: KStyle
+    pub cols: [2]KStyle
+    pub tabs: [3]KStyle
+    pub tabRow: KStyle
+    pub last: i64
+    pub elapsed: i64
+    pub save: bool
+    pub saved: i64
+    pub drag: i64
+}
+pub fn forma_init(a:*Forma) -> bool {
+    k_init(&a.ui)
+    form_reset(&a.model)
+    a.ui.accent=0xB7A3FF
+    a.ui.hover=0x42414F
+    a.ui.text=0xFAF9FF
+    a.ui.onAccent=0x171422
+    k_snap(&a.switcher,256)
+    a.save=false
+    a.saved=0
+    a.last=0
+    a.elapsed=0
+    a.drag=0
+    let css=".page { display:flex; flex-direction:row; gap:20px; padding:24px; background:#101014 } .stage { flex-grow:1; background:#1B1B24; border-radius:24px; } .tools { flex-basis:356px; flex-shrink:0; padding:26px; background:#1E1E26; border-radius:24px; color:#F9F8FF; font:Manrope22; } .tabs {display:flex; gap:4px; padding:4px; border-radius:14px; background:#121217} .option {flex-grow:1; border-radius:11px; color:#BABAC9; font:Inter16} .action {background:#BFAEFF; border-radius:13px; color:#1A1235; font:Manrope18}"
+    if not k_css(&a.page,css,".page") { return false }
+    if not k_css(&a.cols[0],css,".stage") or not k_css(&a.cols[1],css,".tools") { return false }
+    if not k_css(&a.tabRow,css,".tabs") or not k_css(&a.sheet,css,".action") { return false }
+    for j in 0..3 {
+        if not k_css(&a.tabs[j],css,".option") { return false }
+    }
+    return true
+}
+fn titlebar(a:*Forma,s:*KSurface,ms:i64) {
+    let ui=&a.ui
+    let mark="<svg viewBox='0 0 40 40'><path fill='#cfbbff' d='M2 16 L20 4 L38 4 L20 16 Z'/><path fill='#aa84ff' d='M2 28 L20 16 L38 16 L20 28 Z'/><path fill='#8059d9' d='M2 40 L2 28 L20 28 Z'/></svg>"
+    k_svg(s,mark,29,21,40,40,0)
+    k_label(s,80,54,"Forma",K_MANROPE30,0xFFFFFF)
+    k_rect(s,192,28,1,30,0x393940)
+    k_label(s,214,49,"3B tasarım stüdyosu",K_INTER18,0xADACB9)
+    if k_item(ui,1,932,20,130,46) { form_reset(&a.model) }
+    let ink=if ui.hot==1 { 0xFFFFFF } else { 0xC7C5D2 }
+    let reset="<svg viewBox='0 0 24 24'><path fill='none' stroke='currentColor' stroke-width='2' d='M4 10 Q5 4 12 4 Q20 4 20 12 Q20 20 12 20 Q7 20 5 16'/><path fill='none' stroke='currentColor' stroke-width='2' d='M4 4 V10 H10'/></svg>"
+    k_svg(s,reset,946,32,23,23,ink)
+    k_label(s,978,49,"Sıfırla",K_MANROPE18,ink)
+    if k_item(ui,2,1074,20,182,46) { a.save=true }
+    k_panel(s,&a.sheet,1074,20,182,46)
+    if ui.hot==2 { k_fill(s,1074,20,182,46,13,0xFFFFFF,40) }
+    let exp="<svg viewBox='0 0 24 24'><path d='M12 3 V15' stroke='currentColor' stroke-width='2'/><path d='M7 10 L12 15 L17 10' fill='none' stroke='currentColor' stroke-width='2'/><path d='M4 16 V20 H20 V16' fill='none' stroke='currentColor' stroke-width='2'/></svg>"
+    k_svg(s,exp,1093,31,23,23,a.sheet.color)
+    let label=if a.saved>ms { "Kaydedildi" } else { "Dışa aktar" }
+    k_label(s,1126,49,label,a.sheet.face,a.sheet.color)
+}
+fn number(s:*KSurface,right:i64,y:i64,n:i64) {
+    mut t:[5]u8
+    mut j:i64=0
+    t[0]=37
+    j=1
+    if n==100 { t[j]=49; j+=1 }
+    if n>=10 { t[j]=(48+n/10%10) as u8; j+=1 }
+    t[j]=(48+n%10) as u8; t[j+1]=0
+    k_label(s,right-k_width(&t[0],K_INTER16),y,&t[0],K_INTER16,0xCCBCFF)
+}
+fn adjust(ui:*KUi,id:i64,x:i64,y:i64,label:*u8,v:i64) -> i64 {
+    let s=ui.screen
+    k_label(s,x,y,label,K_INTER18,0xF0EFF6)
+    let value=k_slider(ui,id,x-5,y+10,314,v)
+    number(s,x+304,y,value)
+    return value
+}
+fn side(a:*Forma,s:*KSurface,b:*KBox,ms:i64) {
+    let ui=&a.ui
+    let m=&a.model
+    let card=&a.cols[1]
+    let x=b.x+card.pad
+    let y=b.y
+    k_panel(s,card,b.x,b.y,b.w,b.h)
+    k_label(s,x,y+43,"Özellikler",card.face,card.color)
+    let tune="<svg viewBox='0 0 24 24'><path d='M3 7 H21' stroke='currentColor' stroke-width='2'/><path d='M3 17 H21' stroke='currentColor' stroke-width='2'/><circle cx='9' cy='7' r='3.5' fill='#1E1E26' stroke='currentColor' stroke-width='2'/><circle cx='16' cy='17' r='3.5' fill='#1E1E26' stroke='currentColor' stroke-width='2'/></svg>"
+    k_svg(s,tune,x+278,y+22,26,26,0xA09EB2)
+    k_rect(s,x,y+66,304,1,0x35353D)
+    k_label(s,x,y+103,"Geometri",K_MANROPE18,card.color)
+    mut row:KBox
+    k_box(&row,x,y+121,304,52)
+    mut buttons:[3]KBox
+    k_flex(&row,&a.tabRow,&a.tabs[0],&buttons[0],3)
+    k_panel(s,&a.tabRow,row.x,row.y,row.w,row.h)
+    for j in 0..3 {
+        let r=&buttons[j]
+        if k_item(ui,10+j,r.x,r.y,r.w,r.h) { m.kind=j }
+    }
+    for j in 0..3 {
+        let r=&buttons[j]
+        let t=&a.tabs[j]
+        mut text="Düğüm"
+        if j==1 { text="Halka" }
+        if j==2 { text="Sonsuz" }
+        if m.kind==j or ui.hot==10+j {
+            let c=if m.kind==j { 0x49415F } else { 0x2B2937 }
+            k_fill(s,r.x,r.y,r.w,r.h,t.radius,c,256)
+        }
+        let color=if m.kind==j { 0xF6F1FF } else { t.color }
+        k_center(s,r.x+r.w/2,r.y+28,text,t.face,color)
+    }
+    k_label(s,x,y+218,"Malzeme",K_MANROPE18,card.color)
+    for j in 0..5 {
+        let cx=x+25+j*63
+        if k_item(ui,20+j,cx-24,y+235,48,48) { m.palette=j }
+    }
+    for j in 0..5 {
+        let cx=x+25+j*63
+        let cy=y+259
+        if m.palette==j or ui.hot==20+j {
+            let c=if m.palette==j { 0xFFFFFF } else { 0x777384 }
+            k_ring(s,cx,cy,25,2,c,c,255)
+        }
+        k_ring(s,cx,cy,20,20,swatch(j,256),swatch(j,0),256)
+        k_fill(s,cx-11,cy-13,12,8,4,0xFFFFFF,76)
+    }
+    k_rect(s,x,y+311,304,1,0x35353D)
+    m.size=adjust(ui,31,x,y+349,"Kalınlık",m.size)
+    m.twist=adjust(ui,32,x,y+430,"Kıvrım",m.twist)
+    k_rect(s,x,y+504,304,1,0x35353D)
+    k_label(s,x,y+550,"Otomatik dönüş",K_MANROPE18,card.color)
+    m.spinning=k_switch(ui,33,x+252,y+528,m.spinning,&a.switcher,ms)
+    m.speed=adjust(ui,34,x,y+600,"Dönüş hızı",m.speed)
+}
+fn stage(a:*Forma,s:*KSurface,b:*KBox,depth:*i32,ms:i64) {
+    let m=&a.model
+    let x=b.x
+    let y=b.y
+    let cx=x+b.w/2
+    let cy=y+b.h/2
+    k_panel(s,&a.cols[0],x,y,b.w,b.h)
+    let p=s.pixels
+    for v in 0..b.h-32 {
+        let dy=v+16-b.h/2
+        for u in 0..b.w-32 {
+            let dx=u+16-b.w/2
+            let f=k_clamp(250-(dx*dx+dy*dy*2)/795,0,250)
+            let rgb=k_mix(0x1B1B24,0x303048,f*f/256)
+            p[(y+v+16)*s.stride+x+u+16]=(rgb|0xFF000000) as u32
+        }
+    }
+    for j in 0..22 {
+        for i in 0..28 {
+            k_fill(s,cx-405+i*30,cy-315+j*30,2,2,1,0xACA7D8,45)
+        }
+    }
+    let hit=k_item(&a.ui,40,x+10,y+10,b.w-20,b.h-20)
+    if a.ui.active==40 {
+        if a.ui.pressed { a.drag=a.ui.x }
+        m.angle=(m.angle+(a.ui.x-a.drag)*5) & 4095
+        a.drag=a.ui.x
+    } elif m.spinning {
+        let dt=k_clamp(ms-a.last,0,200)
+        a.elapsed+=m.speed*dt
+        m.angle=(m.angle+a.elapsed/126) & 4095
+        a.elapsed=a.elapsed%126
+    }
+    a.last=ms
+    sculpt(s,m,depth,cx-400,cy-320)
+    k_fill(s,x+24,y+23,151,36,18,0x101017,210)
+    let dot=if m.spinning { 0x64E3B6 } else { 0xFFD6A0 }
+    k_fill(s,x+38,y+37,9,9,5,dot,256)
+    let state=if m.spinning { "Canlı önizleme" } else { "Duraklatıldı" }
+    k_label(s,x+56,y+47,state,K_INTER16,0xECEBF6)
+    let drag="<svg viewBox='0 0 24 24'><path d='M3 12 H21' stroke='currentColor' stroke-width='2'/><path d='M7 8 L3 12 L7 16' fill='none' stroke='currentColor' stroke-width='2'/><path d='M17 8 L21 12 L17 16' fill='none' stroke='currentColor' stroke-width='2'/></svg>"
+    k_svg(s,drag,cx-120,y+b.h-48,24,24,0xA6A4B6)
+    k_label(s,cx-86,y+b.h-30,"Döndürmek için sürükle",K_INTER16,0xB5B3C7)
+}
+// The example needs at least 1280 x 800 and 1024000 i32 scratch elements.
+pub fn forma_frame(a:*Forma,s:*KSurface,depth:*i32,ms:i64,x:i64,y:i64,down:bool,key:i64) -> bool {
+    if s.width<1280 or s.height<800 or depth==null { return false }
+    mut parent:KBox
+    k_box(&parent,0,72,s.width,s.height-72)
+    mut boxes:[2]KBox
+    if not k_flex(&parent,&a.page,&a.cols[0],&boxes[0],2) { return false }
+    k_begin(&a.ui,s,x,y,down,key)
+    k_rect(s,0,0,s.width,s.height,a.page.bg)
+    titlebar(a,s,ms)
+    side(a,s,&boxes[1],ms)
+    stage(a,s,&boxes[0],depth,ms)
+    k_end(&a.ui)
+    return true
+}

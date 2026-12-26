@@ -1,0 +1,17 @@
+import forma
+import ports.file
+fn main() -> i64 {
+    let p=malloc(8192000)
+    if p==null { return 1 }
+    defer free(p)
+    mut s:KSurface
+    mut app:Forma
+    if not k_surface(&s,p as *u32,1024000,1280,800,1280) { return 2 }
+    if not forma_init(&app) { return 3 }
+    if not forma_frame(&app,&s,(p as u64+4096000) as *i32,0,-1,-1,false,0) { return 4 }
+    let file=fopen("build/forma.bgra","wb")
+    if file==null { return 5 }
+    defer fclose(file)
+    if fwrite(p,1,4096000,file)!=4096000 { return 6 }
+    return 0
+}

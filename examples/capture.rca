@@ -1,0 +1,56 @@
+// Short deterministic replay. Feed the raw BGRA frames to a video encoder.
+import studio
+extern "C" fn malloc(size: u64) -> *u8
+extern "C" fn free(p: *u8)
+extern "C" fn fopen(path: *u8, mode: *u8) -> *u8
+extern "C" fn fwrite(p: *u8, size: u64, count: u64, file: *u8) -> u64
+extern "C" fn fclose(file: *u8) -> i32
+
+fn main() -> i64 {
+    let p = malloc(2457600)
+    if p == null { return 1 }
+    defer free(p)
+    mut s: KSurface
+    mut app: Studio
+    if not k_surface(&s, p as *u32, 614400, 960, 640, 960) { return 2 }
+    studio_init(&app)
+    let file = fopen("build/replay.bgra", "wb")
+    if file == null { return 3 }
+    defer fclose(file)
+    for frame in 0..80 {
+        mut x: i64 = -1
+        mut down = false
+        if frame >= 10 and frame <= 23 {
+            x = 607 + (frame - 10) * 8
+            down = frame < 23
+        }
+        if frame >= 25 and frame <= 27 {
+            x = 91
+            down = frame < 27
+        }
+        if frame >= 36 and frame <= 38 {
+            x = 815
+            down = frame < 38
+        }
+        if frame >= 44 and frame <= 46 {
+            x = 337
+            down = frame < 46
+        }
+        if frame >= 50 and frame <= 62 {
+            x = 711 - (frame - 50) * 11
+            down = frame < 62
+        }
+        if frame >= 64 and frame <= 66 {
+            x = 815
+            down = frame < 66
+        }
+        let y = if frame >= 75 { 604 } else { 521 }
+        if frame >= 75 and frame <= 77 {
+            x = 853
+            down = frame < 77
+        }
+        studio_frame(&app, &s, x, y, down, 0)
+        if fwrite(p, 1, 2457600, file) != 2457600 { return 4 }
+    }
+    return 0
+}

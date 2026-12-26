@@ -1,0 +1,19 @@
+import resources
+extern "C" fn fopen(path: *u8, mode: *u8) -> *u8
+extern "C" fn fwrite(p: *u8, size: u64, count: u64, file: *u8) -> u64
+extern "C" fn fclose(file: *u8) -> i32
+fn main() -> i64 {
+    let p = malloc(16384000)
+    if p == null { return 1 }
+    defer free(p)
+    mut c: Canvas
+    if not canvas_init(&c, p) { return 2 }
+    mut app: Focus
+    focus_init(&app)
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 500, -1, -1, false, 0)
+    let file = fopen("build/odak.bgra", "wb")
+    if file == null { return 3 }
+    defer fclose(file)
+    if fwrite(p, 1, 4096000, file) != 4096000 { return 4 }
+    return 0
+}

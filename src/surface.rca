@@ -1,0 +1,125 @@
+// Pixel counts, including stride. RGB in the low 24 bits, opaque on output.
+pub struct KSurface {
+    pub pixels: *u32
+    pub width: i64
+    pub height: i64
+    pub stride: i64
+    pub left: i64
+    pub top: i64
+    pub right: i64
+    pub bottom: i64
+}
+
+pub fn k_clamp(n: i64, low: i64, high: i64) -> i64 {
+    if n < low { return low }
+    if n > high { return high }
+    return n
+}
+
+pub fn k_unclip(s: *KSurface) {
+    s.left = 0
+    s.top = 0
+    s.right = s.width
+    s.bottom = s.height
+}
+
+pub fn k_surface(s: *KSurface, data: *u32, count: i64, w: i64, h: i64, stride: i64) -> bool {
+    if s == null { return false }
+    s.width = 0
+    s.height = 0
+    s.stride = 0
+    s.pixels = null
+    k_unclip(s)
+    if data == null or w < 1 or h < 1 or stride < w { return false }
+    if stride > 1073741824 or h > 1073741824 or count < stride * h { return false }
+    s.pixels = data
+    s.width = w
+    s.height = h
+    s.stride = stride
+    k_unclip(s)
+    return true
+}
+
+pub fn k_clip(s: *KSurface, x: i64, y: i64, w: i64, h: i64) {
+    s.left = k_clamp(x, 0, s.width)
+    s.top = k_clamp(y, 0, s.height)
+    s.right = k_clamp(x + w, s.left, s.width)
+    s.bottom = k_clamp(y + h, s.top, s.height)
+}
+
+pub fn k_rect(s: *KSurface, x: i64, y: i64, w: i64, h: i64, ink: i64) {
+    if w <= 0 or h <= 0 { return }
+    let x0 = k_clamp(x, s.left, s.right)
+    let x1 = k_clamp(x + w, x0, s.right)
+    let y0 = k_clamp(y, s.top, s.bottom)
+    let y1 = k_clamp(y + h, y0, s.bottom)
+    let color = (ink | 0xFF000000) as u32
+    let p = s.pixels
+    mut row = y0
+    while row < y1 {
+        mut at = row * s.stride + x0
+        let end = row * s.stride + x1
+        while at < end {
+            p[at] = color
+            at += 1
+        }
+        row += 1
+    }
+}
+
+pub fn k_mix(a: i64, b: i64, amount: i64) -> i64 {
+    let t = k_clamp(amount, 0, 256)
+    let q = 256 - t
+    let rb = ((a & 0xFF00FF) * q + (b & 0xFF00FF) * t) >> 8
+    let g = ((a & 0xFF00) * q + (b & 0xFF00) * t) >> 8
+    return (rb & 0xFF00FF) | (g & 0xFF00)
+}
+
+// Opacity and coverage are in 0..256. All surfaces stay opaque.
+pub fn k_over(s: *KSurface, x: i64, y: i64, color: i64, alpha: i64) {
+    if x < s.left or x >= s.right or y < s.top or y >= s.bottom or alpha <= 0 { return }
+    let p = s.pixels
+    let n = y * s.stride + x
+    let rgb = k_mix(p[n] as i64, color, alpha)
+    p[n] = (rgb | 0xFF000000) as u32
+}
+
+// Evaluate a quarter circle at the pixel center. The antialiasing band
+// spans one pixel, based on the derivative of squared radius.
+fn k_cover(dx: i64, dy: i64, r: i64) -> i64 {
+    if r <= 0 { return 256 }
+    if dx <= 0 or dy <= 0 { return 256 }
+    let d = 4 * r * r - dx * dx - dy * dy
+    if d > 4 * r { return 256 }
+    if d < -4 * r { return 0 }
+    return k_clamp(128 + (32 * d) / r, 0, 256)
+}
+
+pub fn k_fill(s: *KSurface, x: i64, y: i64, w: i64, h: i64, radius: i64, color: i64, alpha: i64) {
+    if w <= 0 or h <= 0 or alpha <= 0 { return }
+    let r = k_clamp(k_clamp(radius, 0, w / 2), 0, h / 2)
+    let start = k_clamp(x, s.left, s.right)
+    let stop = k_clamp(x + w, start, s.right)
+    let bottom = k_clamp(y + h, s.top, s.bottom)
+    mut j = k_clamp(y, s.top, bottom)
+    while j < bottom {
+        let cy = if j < y + h / 2 { j - y } else { y + h - j - 1 }
+        let dy = 2 * (r - cy) - 1
+        if dy <= 0 and alpha >= 256 {
+            k_rect(s, x, j, w, 1, color)
+        } else {
+            mut i = start
+            while i < stop {
+                let cx = if i < x + w / 2 { i - x } else { x + w - i - 1 }
+                let a = k_cover(2 * (r - cx) - 1, dy, r)
+                k_over(s, i, j, color, (a * alpha) >> 8)
+                i += 1
+            }
+        }
+        j += 1
+    }
+}
+
+pub fn k_round(s: *KSurface, x: i64, y: i64, w: i64, h: i64, radius: i64, ink: i64) {
+    k_fill(s, x, y, w, h, radius, ink, 256)
+}

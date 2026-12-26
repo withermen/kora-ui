@@ -1,0 +1,40 @@
+import forma
+import ports.file
+
+fn main() -> i64 {
+    let p=malloc(8192000)
+    if p==null { return 1 }
+    defer free(p)
+    let z=(p as u64+4096000) as *i32
+    mut s:KSurface
+    if not k_surface(&s,p as *u32,1024000,1280,800,1280) { return 2 }
+    mut app:Forma
+    if not forma_init(&app) { return 3 }
+    let file=fopen("build/frames.bgra","wb")
+    if file==null { return 4 }
+    defer fclose(file)
+    for i in 0..240 {
+        mut x:i64=-1
+        mut y:i64=-1
+        mut down=false
+        if i>=53 and i<=59 { x=1014; y=355; down=i<57 }
+        if i>=72 and i<=97 { x=1099-(i-72)*4; y=471; down=i<97 }
+        if i>=104 and i<=110 { x=1070; y=244; down=i<108 }
+        if i>=124 and i<=130 { x=1077; y=355; down=i<128 }
+        if i>=146 and i<=152 { x=1177; y=244; down=i<150 }
+        if i>=164 and i<=170 { x=1200; y=640; down=i<168 }
+        if i>=178 and i<=200 { x=320+(i-178)*9; y=380; down=i<200 }
+        if i>=206 and i<=212 { x=989; y=44; down=i<210 }
+        if not forma_frame(&app,&s,z,i*1000/24,x,y,down,0) { return 5 }
+        if i==61 and app.model.palette!=1 { return 6 }
+        if i==109 and app.model.kind!=1 { return 7 }
+        if i==169 and (app.model.spinning or app.model.kind!=2) { return 8 }
+        if i==220 and (not app.model.spinning or app.model.kind!=0) { return 9 }
+        if x>0 {
+            k_ring(&s,x,y,15,2,0xFFFFFF,0xE5E4FF,240)
+            k_fill(&s,x-12,y-12,24,24,12,0xF5F1FF,if down { 138 } else { 48 })
+        }
+        if fwrite(p,1,4096000,file)!=4096000 { return 10 }
+    }
+    return 0
+}

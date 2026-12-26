@@ -1,0 +1,50 @@
+import surface
+
+// Optional, synchronous 2D adapter. Return 1 on completion, 0 if unsupported,
+// -1 on device failure. Never replay a failed, possibly partial submission.
+pub type KSubmit = fn(*u8,*u32,i64) -> i64
+pub struct KAccel {
+    pub ctx: *u8
+    pub send: KSubmit
+    pub caps: i64
+}
+pub fn k_transfer(s:*KSurface, gpu:*KAccel, srcX:i64, srcY:i64, x:i64, y:i64, w:i64, h:i64, color:i64) -> i64 {
+    if w < 1 or h < 1 or x < s.left or y < s.top or x > s.right-w or y > s.bottom-h { return -1 }
+    let copy = srcX >= 0
+    if copy and (srcY < 0 or srcX > s.width-w or srcY > s.height-h) { return -1 }
+    let cap = if copy { 2 } else { 1 }
+    if gpu != null and (gpu.caps & cap) != 0 {
+        mut args: [7]u32
+        mut i: i64 = 2
+        if copy {
+            args[0]=3; args[1]=srcX as u32; args[2]=srcY as u32
+            i=3
+        } else {
+            args[0]=2; args[1]=(color | 0xFF000000) as u32
+        }
+        args[i]=x as u32; args[i+1]=y as u32
+        args[i+2]=w as u32; args[i+3]=h as u32
+        let submit = gpu.send
+        let rc = submit(gpu.ctx,&args[0],i+4)
+        if rc != 0 { return rc }
+    }
+    if not copy {
+        k_rect(s,x,y,w,h,color)
+        return 0
+    }
+    let p=s.pixels
+    for j in 0..h {
+        let v = if y>srcY { h-j-1 } else { j }
+        for i in 0..w {
+            let u = if x>srcX { w-i-1 } else { i }
+            p[(y+v)*s.stride+x+u] = p[(srcY+v)*s.stride+srcX+u]
+        }
+    }
+    return 0
+}
+pub fn k_clear_rect(s:*KSurface,g:*KAccel,x:i64,y:i64,w:i64,h:i64,c:i64) -> i64 {
+    return k_transfer(s,g,-1,0,x,y,w,h,c)
+}
+pub fn k_copy_rect(s:*KSurface,g:*KAccel,sx:i64,sy:i64,x:i64,y:i64,w:i64,h:i64) -> i64 {
+    return k_transfer(s,g,sx,sy,x,y,w,h,0)
+}

@@ -1,0 +1,15 @@
+import koraui
+
+fn main() -> i64 {
+    mut data: [4096]u32
+    mut screen: KSurface
+    mut ui: KUi
+    if not k_surface(&screen, &data[0], 4096, 64, 64, 64) { return 1 }
+    k_init(&ui)
+    k_begin(&ui, &screen, 8, 8, false, 0)
+    k_rect(&screen, 0, 0, 64, 64, 0x171827)
+    k_button(&ui, 1, 0, 0, 64, 32, "OK", false)
+    k_end(&ui)
+    if ui.hot != 1 { return 2 }
+    return 0
+}

@@ -1,0 +1,92 @@
+import input
+import drivers.virtio
+import examples.desktop5
+fn present(d:*VDisplay,s:*KSurface) -> bool {
+    let out=d.fb as *u64
+    let src=s.pixels as *u64
+    for y in 0..800 {
+        let dst=y*d.stride/2
+        let off=y*640
+        for x in 0..640 { out[dst+x]=src[off+x] }
+    }
+    barrier()
+    return vg_flush(d,0,0,1280,800)
+}
+fn restore_pointer(d:*VDisplay,s:*KSurface,x:i64,y:i64) {
+    let src=s.pixels
+    let out=d.fb
+    let maxX=k_clamp(x+24,0,1280)
+    let maxY=k_clamp(y+28,0,800)
+    for j in y..maxY {
+        for i in x..maxX { out[j*d.stride+i]=src[j*s.stride+i] }
+    }
+}
+fn refresh_pointer(d:*VDisplay,x:i64,y:i64) -> bool {
+    return vg_flush(d,x,y,k_clamp(1280-x,0,24),k_clamp(800-y,0,28))
+}
+fn present_zone(d:*VDisplay,s:*KSurface,x:i64,y:i64,w:i64,h:i64) -> bool {
+    let out=d.fb
+    let src=s.pixels
+    for j in y..y+h {
+        let a=j*d.stride
+        let b=j*s.stride
+        for i in x..x+w { out[a+i]=src[b+i] }
+    }
+    barrier()
+    return vg_flush(d,x,y,w,h)
+}
+@export
+fn kora_boot() {
+    print_boot("BOOT5 ")
+    mut device:VDisplay
+    if not vg_open(&device) { print_boot(" GPU_ERR"); return }
+    mut input:Pointer
+    if not ps_start(&input) { print_boot("PS2_ERR"); return }
+    mut desk:Desktop5
+    desk_init(&desk,0x1800000 as *u32)
+    mut s:KSurface
+    mut paper:KSurface
+    if not k_surface(&s,0x1000000 as *u32,1024000,1280,800,1280) { return }
+    if not k_surface(&paper,0x1400000 as *u32,1024000,1280,800,1280) { return }
+    mut front:KSurface
+    if not k_surface(&front,device.fb,device.stride*800,1280,800,device.stride) { return }
+    mut onlyPointer=false
+    mut textOnly=false
+    mut orbitOnly=false
+    mut mx=input.x
+    mut my=input.y
+    while true {
+        if desk.dirty {
+            desk_trace(&desk,0x1A00000 as *i32)
+            print_boot("CPU ")
+        }
+        if desk.paperDirty { desk_paper(&paper,desk.warm); desk.paperDirty=false }
+        if onlyPointer or textOnly or orbitOnly {
+            if textOnly {
+                desk_text(&s,&desk)
+                if not present_zone(&device,&s,desk.nx+18,desk.ny+118,368,195) { return }
+            }
+            if orbitOnly {
+                desk_image(&s,&desk)
+                if not present_zone(&device,&s,desk.px+18,desk.py+56,672,376) { return }
+            }
+            restore_pointer(&device,&s,mx,my)
+            if not refresh_pointer(&device,mx,my) { return }
+        } else {
+            desk_paint(&s,&paper,&desk)
+            if not present(&device,&s) { print_boot("PRESENT_ERR"); return }
+        }
+        mx=input.x
+        my=input.y
+        desk_cursor(&front,mx,my)
+        barrier()
+        if not refresh_pointer(&device,mx,my) { print_boot("CURSOR_ERR"); return }
+        print_boot("FRAME\n")
+        while not ps_event(&input) { wait_input() }
+        if input.key!=0 { print_boot("KEY ") } else { print_boot("POINTER ") }
+        onlyPointer=input.key==0 and not input.down and not desk.down
+        textOnly=desk.active==2 and (input.key==8 or (input.key>=32 and input.key<=126))
+        orbitOnly=desk.active==1 and ((desk.drag==3 and input.down and input.key==0) or input.key==K_LEFT or input.key==K_RIGHT)
+        desk_event(&desk,input.x,input.y,input.down,input.key)
+    }
+}

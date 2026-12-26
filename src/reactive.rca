@@ -1,0 +1,60 @@
+// Each signal tracks up to 63 component slots. First mount subscribes on read.
+// A flush visits each invalidated component once. Writes queue the next flush.
+pub type KView = fn(*u8,i64)
+pub struct KTree {
+    pub pending:i64
+    pub current:i64
+    pub context:*u8
+    pub render:KView
+    pub count:i64
+}
+pub struct KSignal {
+    pub value:i64
+    pub readers:i64
+}
+pub fn k_mount(t:*KTree,ctx:*u8,render:KView,count:i64) -> bool {
+    if count<1 or count>63 { return false }
+    t.context=ctx; t.render=render; t.count=count; t.current=0
+    t.pending=0
+    for i in 0..count { t.pending=t.pending|(1<<i) }
+    return true
+}
+pub fn k_signal(s:*KSignal,value:i64) { s.value=value; s.readers=0 }
+pub fn k_read(t:*KTree,s:*KSignal) -> i64 {
+    s.readers=s.readers|t.current
+    return s.value
+}
+pub fn k_set(t:*KTree,s:*KSignal,value:i64) {
+    if value!=s.value { s.value=value; t.pending=t.pending|s.readers }
+}
+pub fn k_flush(t:*KTree) -> i64 {
+    if t.current!=0 { return 0 }
+    let bits=t.pending
+    t.pending=0
+    for i in 0..t.count {
+        if (bits&(1<<i))!=0 {
+            t.current=1<<i
+            t.render(t.context,i)
+        }
+    }
+    t.current=0
+    return bits
+}
+pub struct KClock {
+    pub start:i64
+    pub hz:i64
+    pub next:i64
+}
+pub fn k_clock(c:*KClock,hz:i64,us:i64) -> bool {
+    if hz!=60 and hz!=120 { return false }
+    c.hz=hz; c.start=us; c.next=0
+    return true
+}
+// Host provides monotonic microseconds. Drop missed frames, never drift.
+pub fn k_frame_due(c:*KClock,us:i64) -> bool {
+    if us<c.start { return false }
+    let slot=(us-c.start)*c.hz/1000000
+    if slot<c.next { return false }
+    c.next=slot+1
+    return true
+}

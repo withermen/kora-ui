@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Kora project CLI. Run from a source checkout or symlink this executable."""
+import argparse, os, shutil, subprocess, time, shlex
+from pathlib import Path
+home=Path(__file__).resolve().parent
+parser=argparse.ArgumentParser()
+parser.add_argument('action',choices=['create','build','dev'])
+parser.add_argument('path',nargs='?',default='.')
+args=parser.parse_args()
+app=Path(args.path).resolve()
+if args.action=='create':
+    app.mkdir(parents=True,exist_ok=False)
+    shutil.copy(home/'cli/app.rca',app/'app.rca')
+    (app/'.gitignore').write_text('build/\n.roca/\nroca_libs/\n')
+os.chdir(app)
+if not Path('app.rca').exists(): parser.error("app.rca bulunamadı")
+def run(*args):
+    subprocess.run(args,check=True)
+run('roca','install',str(home),'--local')
+if args.action=='create': raise SystemExit(0)
+out=Path('build')
+out.mkdir(exist_ok=True)
+cc=[os.getenv('CC','cc'),'-O2','-Wall',*shlex.split(os.getenv('CPPFLAGS',''))]
+def host(dev):
+    run(*cc,str(home/'cli/host.c'),*(['-DDEV','-ldl'] if dev else ['build/app.o']),
+        '-l:libX11.so.6','-o','build/host' if dev else 'build/app')
+def compile_app():
+    run('roca','build','app.rca','-c','-o','build/app.o')
+if args.action=='build':
+    compile_app()
+    host(False)
+    raise SystemExit(0)
+host(True)
+last=None
+proc=None
+try:
+    while proc is None or proc.poll() is None:
+        stamp={p:p.stat().st_mtime_ns for p in Path('.').rglob('*.rca')}
+        if stamp!=last:
+            last=stamp
+            try:
+                compile_app()
+                module=out/('view-%d.so'%time.time_ns())
+                run(*cc,'-shared','-Wl,-Bsymbolic','-Wl,-z,defs','build/app.o','-o',str(module))
+                (out/'next').write_text(str(module))
+                (out/'next').replace(out/'current')
+                if proc is None: proc=subprocess.Popen(['build/host'])
+                for f in sorted(out.glob('view-*.so'))[:-2]: f.unlink(missing_ok=True)
+            except subprocess.CalledProcessError:
+                print('Derleme hatası. Kaydedince yeniden denenecek.',flush=True)
+        time.sleep(.12)
+except KeyboardInterrupt:
+    pass
+finally:
+    if proc and proc.poll() is None: proc.terminate(); proc.wait()

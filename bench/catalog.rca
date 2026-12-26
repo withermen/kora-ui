@@ -1,0 +1,63 @@
+import ports.xlib
+import ports.file
+import src.lib
+extern "C" fn fread(data:*u8,size:u64,n:u64,stream:*u8) -> u64
+fn main() -> i64 {
+    let data=malloc(1600000)
+    if data==null { return 1 }
+    defer free(data)
+    let f=fopen("build/catalog.txt","rb")
+    if f==null { return 2 }
+    let size=fread(data,1,1600000,f)
+    fclose(f)
+    if size!=1600000 { return 3 }
+    let d=XOpenDisplay(null)
+    if d==null { return 4 }
+    defer XCloseDisplay(d)
+    let n=XDefaultScreen(d)
+    let gc=XDefaultGC(d,n)
+    let w=XCreateSimpleWindow(d,XDefaultRootWindow(d),0,0,800,500,0,0,0x151523)
+    defer XDestroyWindow(d,w)
+    XStoreName(d,w,"Kora Catalog")
+    XSelectInput(d,w,32769)
+    let p=malloc(1600000)
+    if p==null { return 5 }
+    let im=XCreateImage(d,XDefaultVisual(d,n),24,2,0,p,800,500,32,3200)
+    if im==null { free(p); return 6 }
+    defer XDestroyImage(im)
+    mut s:KSurface
+    if not k_surface(&s,p as *u32,400000,800,500,800) { return 7 }
+    mut ev:[24]u64
+    mut filter:i64=0
+    mut row:[16]u8
+    row[15]=0
+    XMapWindow(d,w)
+    while true {
+        XNextEvent(d,&ev[0])
+        let kind=ev[0]&0xffffffff
+        if kind==2 {
+            let k=XLookupKeysym(&ev[0],0)
+            if k==65307 { break }
+            if k<97 or k>122 { continue }
+            filter=k as i64
+        } elif kind!=12 { continue }
+        k_rect(&s,0,0,800,500,0x151523)
+        k_label(&s,40,62,"Katalog",K_MANROPE30,0xFFFFFF)
+        mut hits:i64=0
+        for j in 0..100000 {
+            if filter!=0 and (data[16*j] as i64)!=filter { continue }
+            if hits<12 {
+                for i in 0..15 { row[i]=data[16*j+i] }
+                k_label(&s,40,110+30*hits,&row[0],K_INTER18,0xFFFFFF)
+            }
+            hits+=1
+        }
+        let expected=if filter==0 { 100000 } else { if filter<101 { 3847 } else { 3846 } }
+        if hits!=expected { return 8 }
+        let ink=if (filter&1)==0 { 0xB89AFA } else { 0x48CCAC }
+        k_round(&s,664,42,100,20,10,ink)
+        XPutImage(d,w,gc,im,0,0,0,0,800,500)
+        XFlush(d)
+    }
+    return 0
+}

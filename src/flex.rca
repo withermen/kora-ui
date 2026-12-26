@@ -1,0 +1,91 @@
+import style
+
+pub struct KBox {
+    pub x: i64
+    pub y: i64
+    pub w: i64
+    pub h: i64
+}
+pub fn k_box(b: *KBox, x: i64,y: i64,w: i64,h: i64) {
+    b.x = x
+    b.y = y
+    b.w = w
+    b.h = h
+}
+
+// Single flex line. Child basis/cross-size are relative to the parent axes.
+// The final weighted child receives rounding remainder.
+pub fn k_flex(parent: *KBox, st: *KStyle, items: *KStyle, boxes: *KBox, count: i64) -> bool {
+    if count < 1 or count > 1024 or items == null or boxes == null { return false }
+    let column = st.column
+    let total = if column { parent.h } else { parent.w }
+    let across = if column { parent.w } else { parent.h }
+    let space = total - 2*st.pad - (count-1)*st.gap
+    let depth = across - 2*st.pad
+    if space < 0 or depth < 0 { return false }
+    mut basis: i64 = 0
+    mut grows: i64 = 0
+    mut shrinks: i64 = 0
+    for j in 0..count {
+        let it = &items[j]
+        basis += it.basis
+        grows += it.grow
+        shrinks += it.shrink * it.basis
+    }
+    mut free = space - basis
+    // Freeze children which would shrink past zero, then redistribute.
+    for i in 0..count { boxes[i].w = items[i].basis }
+    while free < 0 and shrinks > 0 {
+        let deficit = 0-free
+        let weightSum = shrinks
+        mut frozen = false
+        for i in 0..count {
+            let it = &items[i]
+            if boxes[i].w > 0 and it.shrink * deficit >= weightSum {
+                boxes[i].w = 0
+                shrinks -= it.shrink * it.basis
+                free += it.basis
+                frozen = true
+            }
+        }
+        if not frozen { break }
+    }
+    mut at = st.pad
+    mut extra: i64 = 0
+    if free > 0 and grows == 0 {
+        if st.justify == 1 { at += free / 2 }
+        if st.justify == 2 { at += free }
+        if st.justify == 3 and count > 1 { extra = free }
+    }
+    for j in 0..count {
+        let it = &items[j]
+        let b = &boxes[j]
+        mut n = b.w
+        if free > 0 and grows > 0 {
+            let add = free * it.grow / grows
+            n += add
+            free -= add
+            grows -= it.grow
+        } elif free < 0 and shrinks > 0 {
+            let weight = it.shrink * n
+            let cut = k_clamp((0-free)*weight/shrinks, 0, n)
+            n -= cut
+            free += cut
+            shrinks -= weight
+        }
+        mut size = k_clamp(it.cross, 0, depth)
+        if st.align == 3 or it.cross == 0 { size = depth }
+        mut off = st.pad
+        if st.align == 1 { off += (depth - size) / 2 }
+        if st.align == 2 { off += depth - size }
+        if column { k_box(b,parent.x+off,parent.y+at,size,n) }
+        else { k_box(b,parent.x+at,parent.y+off,n,size) }
+        at += n + st.gap
+        if extra > 0 and j+1 < count {
+            let d = extra / (count - j - 1)
+            at += d
+            extra -= d
+        }
+    }
+    return free >= 0
+}

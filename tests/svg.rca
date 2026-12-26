@@ -1,0 +1,16 @@
+import src.lib
+fn main() -> i64 {
+    mut data: [4096]u32
+    mut s: KSurface
+    if not k_surface(&s,&data[0],4096,64,64,64) { return 1 }
+    k_rect(&s,0,0,64,64,0)
+    let icon = "<svg viewBox='0 0 32 32'><rect x='2' y='2' width='28' height='28' rx='3' fill='#f90'/><circle cx='16' cy='16' r='10' fill='#0000FF'/><path fill='currentColor' d='M12 10 L22 16 L12 22 Z'/></svg>"
+    if not k_svg(&s,icon,0,0,64,64,0xFFFFFF) { return 2 }
+    if data[2080] != (0xFFFFFFFF as u32) { return 3 }
+    if data[2066] != (0xFF0000FF as u32) { return 4 }
+    if data[2056] != (0xFFFF9900 as u32) { return 5 }
+    if not k_svg(&s,"<svg viewBox='0 0 24 24'><path d='M2 8 Q12 20 22 8' stroke='#fff' fill='none'/></svg>",0,0,48,48,0) { return 6 }
+    if k_svg(&s,"<svg><path d='M0 0 Q5'/></svg>",0,0,64,64,0) { return 7 }
+    if k_svg(&s,"<svg viewBox='0 0 0 0'></svg>",0,0,64,64,0) { return 8 }
+    return 0
+}

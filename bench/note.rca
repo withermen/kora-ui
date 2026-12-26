@@ -1,0 +1,59 @@
+import ports.xlib
+import ports.file
+import src.lib
+fn main() -> i64 {
+    let d=XOpenDisplay(null)
+    if d==null { return 1 }
+    defer XCloseDisplay(d)
+    let n=XDefaultScreen(d)
+    let gc=XDefaultGC(d,n)
+    let w=XCreateSimpleWindow(d,XDefaultRootWindow(d),0,0,800,500,0,0,0x151523)
+    defer XDestroyWindow(d,w)
+    XStoreName(d,w,"KoraNoteBench")
+    XSelectInput(d,w,32769)
+    let p=malloc(1600000)
+    if p==null { return 2 }
+    let im=XCreateImage(d,XDefaultVisual(d,n),24,2,0,p,800,500,32,3200)
+    if im==null { free(p); return 3 }
+    defer XDestroyImage(im)
+    mut s:KSurface
+    if not k_surface(&s,p as *u32,400000,800,500,800) { return 4 }
+    mut ev:[24]u64
+    mut text:[49]u8
+    mut len:i64=0
+    text[0]=0
+    XMapWindow(d,w)
+    mut first=true
+    while true {
+        XNextEvent(d,&ev[0])
+        let kind=ev[0]&0xffffffff
+        if kind==2 {
+            let k=XLookupKeysym(&ev[0],0)
+            if k==65307 { break }
+            if k==65288 and len>0 { len-=1 }
+            elif len<48 and (k==32 or (k>=97 and k<=122)) {
+                text[len]=k as u8
+                len+=1
+            }
+            text[len]=0
+        } elif kind!=12 { continue }
+        if first or kind==12 {
+            k_rect(&s,0,0,800,500,0x151523)
+            k_label(&s,40,62,"Notlar",K_MANROPE30,0xFFFFFF)
+            k_round(&s,36,96,728,368,18,0x262636)
+            first=false
+        }
+        let ink=if len%2==0 { 0xB89AFA } else { 0x48CCAC }
+        k_rect(&s,660,40,108,24,0x151523)
+        k_round(&s,664,42,100,20,10,ink)
+        k_rect(&s,60,116,680,32,0x262636)
+        k_label(&s,60,138,&text[0],K_INTER18,0xFFFFFF)
+        if kind==12 { XPutImage(d,w,gc,im,0,0,0,0,800,500) }
+        else {
+            XPutImage(d,w,gc,im,60,116,60,116,680,32)
+            XPutImage(d,w,gc,im,660,40,660,40,108,24)
+        }
+        XFlush(d)
+    }
+    return 0
+}

@@ -1,0 +1,25 @@
+import examples.resources
+fn main() -> i64 {
+    let data = malloc(16384000)
+    if data == null { return 1 }
+    defer free(data)
+    mut c: Canvas
+    if not canvas_init(&c, data) { return 2 }
+    mut app: Focus
+    focus_init(&app)
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 0, 600, 620, true, 0)
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 20, 600, 620, false, 0)
+    if not app.running { return 3 }
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 7020, 0, 0, false, K_ENTER)
+    if app.running or app.elapsed != 7000 { return 4 }
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 9000, 0, 0, false, K_SPACE)
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 1501999, 0, 0, false, 0)
+    if not app.running or app.sessions != 0 { return 5 }
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 1502000, 0, 0, false, 0)
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 1502100, 0, 0, false, 0)
+    if app.running or app.sessions != 1 { return 6 }
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 1502200, 1200, 60, true, 0)
+    focus_frame(&app, &c.view, &c.cool, &c.warm, 1502300, 1200, 60, false, 0)
+    if app.motion { return 7 }
+    return 0
+}

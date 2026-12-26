@@ -1,0 +1,117 @@
+import src.lib
+extern "C" fn in8(port:i64) -> i64
+extern "C" fn out8(port:i64,data:i64)
+extern "C" fn irq_init()
+extern "C" fn wait_input()
+struct Pointer {
+    x:i64
+    y:i64
+    down:bool
+    index:i64
+    flags:i64
+    dx:i64
+    shift:bool
+    ctrl:bool
+    tr:bool
+    extended:bool
+    key:i64
+}
+fn ps_write(port:i64,v:i64) -> bool {
+    for i in 0..50000 {
+        if (in8(100)&2)==0 { out8(port,v); return true }
+    }
+    return false
+}
+fn ps_read() -> i64 {
+    for i in 0..50000 {
+        if (in8(100)&1)!=0 { return in8(96) }
+    }
+    return -1
+}
+fn ps_start(m:*Pointer) -> bool {
+    m.x=640; m.y=400; m.index=0; m.down=false; m.extended=false; m.shift=false; m.ctrl=false; m.tr=false; m.key=0
+    if not ps_write(100,0xAD) or not ps_write(100,0xA7) { return false }
+    for i in 0..32 { if (in8(100)&1)==0 { break }; in8(96) }
+    if not ps_write(100,0x20) { return false }
+    let cfg=ps_read()
+    if cfg<0 or not ps_write(100,0x60) or not ps_write(96,(cfg&0x0C)|0x43) { return false }
+    if not ps_write(100,0xAE) or not ps_write(100,0xA8) { return false }
+    if not ps_write(96,0xf4) or ps_read()!=250 { return false }
+    if not ps_write(100,0xD4) or not ps_write(96,0xF6) or ps_read()!=250 { return false }
+    if not ps_write(100,0xD4) or not ps_write(96,0xF4) or ps_read()!=250 { return false }
+    irq_init()
+    return true
+}
+fn keycode(m:*Pointer,v:i64) -> i64 {
+    if v==224 { m.extended=true; return 0 }
+    if m.extended {
+        m.extended=false
+        if v==83 { return 127 }
+        if v==75 { return K_LEFT }
+        if v==77 { return K_RIGHT }
+        return 0
+    }
+    if v==29 { m.ctrl=true; return 0 }
+    if v==157 { m.ctrl=false; return 0 }
+    if v==62 { m.tr=not m.tr; return 303 }
+    if m.ctrl and v==30 { return 1 }
+    if m.ctrl and v==44 { return 26 }
+    if m.tr {
+        if v==26 { return if m.shift { 4382 } else { 4383 } }
+        if v==27 { return if m.shift { 4316 } else { 4348 } }
+        if v==39 { return if m.shift { 4446 } else { 4447 } }
+        if v==40 { return if m.shift { 4400 } else { 105 } }
+        if v==23 { return if m.shift { 73 } else { 4401 } }
+        if v==51 { return if m.shift { 4310 } else { 4342 } }
+        if v==52 { return if m.shift { 4295 } else { 4327 } }
+    }
+    if v==42 or v==54 { m.shift=true; return 0 }
+    if v==170 or v==182 { m.shift=false; return 0 }
+    if v>=128 { return 0 }
+    if v==1 { return 27 }
+    if v==14 { return 8 }
+    if v==15 { return 9 }
+    if v==28 { return 13 }
+    if v==57 { return 32 }
+    if v==59 or v==60 or v==61 { return 300+v-59 }
+    let row1="1234567890-="
+    let row2="qwertyuiop[]"
+    let row3="asdfghjkl;'"
+    let row4="zxcvbnm,./"
+    mut key:i64=0
+    if v>=2 and v<=13 { key=row1[v-2] as i64 }
+    if v>=16 and v<=27 { key=row2[v-16] as i64 }
+    if v>=30 and v<=40 { key=row3[v-30] as i64 }
+    if v>=44 and v<=53 { key=row4[v-44] as i64 }
+    if key>=97 and key<=122 and m.shift { return key-32 }
+    return key
+}
+fn ps_event(m:*Pointer) -> bool {
+    m.key=0
+    mut moved=false
+    for i in 0..96 {
+        let stat=in8(100)
+        if (stat&1)==0 { break }
+        let v=in8(96)
+        if (stat&32)==0 {
+            m.key=keycode(m,v)
+            if m.key!=0 { return true }
+        } elif m.index==0 {
+            if (v&8)!=0 { m.flags=v; m.index=1 }
+        } elif m.index==1 {
+            m.dx=v
+            if (m.flags&16)!=0 { m.dx-=256 }
+            m.index=2
+        } else {
+            m.index=0
+            if (m.flags&192)!=0 { continue }
+            let dy=if (m.flags&32)!=0 { v-256 } else { v }
+            m.x=k_clamp(m.x+m.dx,0,1279)
+            m.y=k_clamp(m.y-dy,0,799)
+            moved=true
+            let down=(m.flags&1)!=0
+            if down!=m.down { m.down=down; return true }
+        }
+    }
+    return moved
+}

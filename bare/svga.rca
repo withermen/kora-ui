@@ -1,0 +1,77 @@
+// QEMU PC reference binding. Single producer, legacy SVGA II FIFO.
+import src.lib
+extern "C" fn port_write(port:i64,value:i64)
+extern "C" fn port_read(port:i64) -> i64
+extern "C" fn barrier()
+struct Device {
+    base: i64
+    queue: *volatile u32
+    size: i64
+    fb: *u32
+    stride: i64
+}
+fn reg(d:*Device,n:i64) -> i64 {
+    port_write(d.base,n)
+    return port_read(d.base+1)
+}
+fn setreg(d:*Device,n:i64,v:i64) {
+    port_write(d.base,n)
+    port_write(d.base+1,v)
+}
+fn pci(slot:i64,off:i64) -> i64 {
+    port_write(0xCF8,0x80000000+slot*2048+off)
+    return port_read(0xCFC)
+}
+fn submit_svga(ctx:*u8,cmd:*u32,count:i64) -> i64 {
+    let d=ctx as *Device
+    let q=d.queue
+    mut p=q[2] as i64
+    if p < 16 or p >= d.size or p != (q[3] as i64) { return -1 }
+    for i in 0..count {
+        q[p/4]=cmd[i]
+        p+=4
+        if p==d.size { p=16 }
+        barrier()
+        q[2]=p as u32
+    }
+    barrier()
+    setreg(d,21,1)
+    for j in 0..100000 {
+        if reg(d,22)==0 and (q[3] as i64)==p { return 1 }
+    }
+    return -1
+}
+fn svga_open(d:*Device, g:*KAccel) -> bool {
+    mut slot:i64=0
+    for i in 1..32 {
+        if pci(i,0)==0x040515AD { slot=i; break }
+    }
+    if slot==0 { return false }
+    d.base=pci(slot,16) & 0xFFFC
+    setreg(d,0,0x90000002)
+    if reg(d,0)!=0x90000002 { return false }
+    setreg(d,2,1280)
+    setreg(d,3,800)
+    setreg(d,7,32)
+    setreg(d,1,1)
+    d.stride=reg(d,12)/4
+    d.size=reg(d,19)
+    let fb=reg(d,13)+reg(d,14)
+    let fifo=reg(d,18)
+    if fb==0 or fifo==0 or d.size<10256 or d.stride<1280 or reg(d,7)!=32 { return false }
+    if d.stride*3200 > reg(d,15) { return false }
+    d.fb=fb as *u32
+    d.queue=fifo as *volatile u32
+    let q=d.queue
+    q[0]=16; q[1]=d.size as u32; q[2]=16; q[3]=16
+    barrier()
+    setreg(d,20,1)
+    g.ctx=d as *u8
+    g.send=submit_svga
+    g.caps=reg(d,17) & 3
+    return true
+}
+fn print_boot(str:*u8) {
+    mut i:i64=0
+    while str[i]!=0 { port_write(0xE9,str[i] as i64); i+=1 }
+}

@@ -1,0 +1,91 @@
+import src.lib
+
+// Silk-like folds from independent fields. All colors are generated locally.
+fn fold(d: i64, breadth: i64) -> i64 {
+    let t = k_clamp(d * 256 / breadth, 0, 256)
+    return t * t * (768 - 2 * t) / 65536
+}
+
+pub fn silk(s: *KSurface, warm: bool) {
+    let p = s.pixels
+    for x in 0..1280 {
+        let wave = k_sin(x * 2 - 1190)
+        let curve = k_sin(x * 3 - 1600)
+        let crest = 416 + wave * 225 / 1024 - (x - 560) / 9
+        let under = 510 + curve * 215 / 1024 - (x - 700) / 7
+        let sweep = 710 + k_sin(x * 2 - 690) * 270 / 1024 - x / 8
+        let t = fold(x - 160, 940)
+        let a = if warm { k_mix(0x2E143C, 0x692A4E, t) } else { k_mix(0x121738, 0x33225E, t) }
+        let b = if warm { k_mix(0xCC487A, 0xF8946D, t) } else { k_mix(0x4755BD, 0xC179E2, t) }
+        let c = if warm { k_mix(0xFF987C, 0xFFD69E, t) } else { k_mix(0x71E2F5, 0xFFBFD6, t) }
+        let d = if warm { k_mix(0x7C2852, 0x952846, t) } else { k_mix(0x134DAA, 0x6632AF, t) }
+        let e = if warm { k_mix(0xFF8669, 0xF94D80, t) } else { k_mix(0x337DFC, 0xB956F7, t) }
+        let base = if warm { 0x1C1028 } else { 0x080C2C }
+        let arc = 128 * 1024 + x * 2048 / 9 + k_sin(3 * x + 1010) * 114
+        let silk = 650 * 1024 - (x - 750) * 512 + k_sin(x * 2 - 440) * 154
+        let gleam = k_mix(c, 0xFFFFFF, 100)
+        for y in 0..800 {
+            let h = y - crest
+            let q = y - under
+            let v = y - sweep
+            mut color = k_mix(a, b, fold(h + 380, 410))
+            color = k_mix(color, c, fold(h + 155, 163))
+            let offset = y * 1024 - arc
+            let a1 = offset / 1024
+            let l = k_mix(color, c, fold(a1 + 180, 192) * 2 / 5)
+            let right = k_mix(color, a, (256 - fold(a1, 158)) / 2)
+            color = k_mix(l, right, fold(offset + 1800, 3600))
+            color = k_mix(color, gleam, fold(offset + 3000, 3000) * (256 - fold(offset, 3900)) / 1400)
+            color = k_mix(color, d, fold(h + 2, 104))
+            color = k_mix(color, base, fold(h - 10, 240) * 3 / 4)
+            color = k_mix(color, e, fold(q + 156, 166))
+            color = k_mix(color, c, fold(q + 62, 73) * 2 / 3)
+            color = k_mix(color, base, fold(q, 141))
+            color = k_mix(color, e, fold(v + 134, 144) * 3 / 5)
+            color = k_mix(color, base, fold(v, 112))
+            let edge = y * 1024 - silk
+            let line = edge / 1024
+            let next = k_mix(color, d, (256 - fold(line, 155)) * 3 / 4)
+            if line <= 2 {
+                color = k_mix(color, e, fold(line + 245, 251) * 3 / 5)
+                color = k_mix(color, c, fold(line + 96, 106) * 2 / 3)
+                color = k_mix(color, gleam, fold(line + 14, 16) / 2)
+            }
+            color = k_mix(color, next, fold(edge + 1600, 3200))
+            let shade = fold(y - 490, 330) * 3 / 4 + (256 - fold(y, 200)) / 3
+            let lit = k_mix(color, base, shade)
+            let z = (x * 137 + y * 7331 + 33) & 65535
+            let grain = ((z * z * 131 + z * 173) >> 12) & 15
+            let finalColor = k_mix(lit, if grain < 8 { 0 } else { 0xFFFFFF }, grain & 7)
+            p[y * s.stride + x] = (0xFF000000 | finalColor) as u32
+        }
+    }
+}
+
+// Bake the expensive backdrop, shadow and glass once per palette.
+pub fn scene(s: *KSurface, blur: *KSurface, temp: *KSurface, warm: bool) {
+    silk(s, warm)
+    k_blur(s, blur, temp, 28)
+    k_blur(blur, blur, temp, 22)
+    k_shadow(s, 365, 118, 550, 610, 52, 96, 0x04051C, 84)
+    k_shadow(s, 365, 100, 550, 610, 52, 20, 0x080A2B, 58)
+    let tint = if warm { 0x251029 } else { 0x080E2B }
+    k_glass(s, blur, 365, 92, 550, 610, 48, tint, 124)
+}
+
+pub fn backdrop(s: *KSurface, a: *KSurface, b: *KSurface, t: i64) {
+    let p = s.pixels
+    let first = a.pixels
+    let second = b.pixels
+    let n = 1024000
+    if t == 0 or t == 256 {
+        let src = if t == 0 { first } else { second }
+        let from = src as *u64
+        let to = p as *u64
+        for i in 0..512000 { to[i] = from[i] }
+    } else {
+        for i in 0..n {
+            p[i] = (k_mix(first[i] as i64, second[i] as i64, t) | 0xFF000000) as u32
+        }
+    }
+}

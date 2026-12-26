@@ -1,0 +1,164 @@
+import src.lib
+
+// The demo draws a 224 x 88 pixel scene at 4x scale.
+fn tile(s: *KSurface, x: i64, y: i64, w: i64, h: i64, color: i64) {
+    k_rect(s, 32 + 4 * x, 84 + 4 * y, w * 4, h * 4, color)
+}
+
+fn noise(i: i64, seed: i64) -> i64 {
+    let n = (i * 173 + seed * 79 + 129) & 65535
+    return ((n * n * 8377 + n * 3299) >> 9) & 255
+}
+
+fn hills(x: i64, seed: i64, step: i64, amp: i64) -> i64 {
+    let q = x / step
+    let f = x % step
+    let a = noise(q, seed) * amp / 256
+    let b = noise(q + 1, seed) * amp / 256
+    return (a * (step - f) + b * f) / step
+}
+
+fn pine(s: *KSurface, x: i64, floor: i64, h: i64, color: i64) {
+    tile(s, x, floor - h, 1, h, color)
+    for i in 2..h {
+        let tw = i / 6 + (i % 4) / 2
+        tile(s, x - tw, floor - h + i, tw * 2 + 1, 1, color)
+    }
+}
+
+fn sky_color(y: i64, top: i64, mid: i64, low: i64) -> i64 {
+    if y < 32 { return k_mix(top, mid, y * 8) }
+    return k_mix(mid, low, (y - 32) * 10)
+}
+
+pub fn landscape(s: *KSurface, mode: i64, height: i64, trees: bool) {
+    k_clip(s, 32, 84, 896, 352)
+    mut top: i64 = 0x413882
+    mut mid: i64 = 0xDE769E
+    mut low: i64 = 0xFFBC78
+    mut sun: i64 = 0xFFF3B8
+    mut ridge: i64 = 0xAB577D
+    mut near: i64 = 0x4C386C
+    mut dark: i64 = 0x191C3F
+    if mode == 0 {
+        top = 0x338EC6
+        mid = 0x70CFDD
+        low = 0xFFE6B5
+        sun = 0xFFFADE
+        ridge = 0x589EAB
+        near = 0x22617C
+        dark = 0x103953
+    }
+    if mode == 2 {
+        top = 0x101638
+        mid = 0x343B85
+        low = 0x847AC7
+        sun = 0xC7EDFB
+        ridge = 0x45458C
+        near = 0x272A5D
+        dark = 0x101332
+    }
+    let sy = 54 - height * 40 / 100
+    let sx: i64 = 132
+    for y in 0..60 {
+        let sky = sky_color(y, top, mid, low)
+        tile(s, 0, y, 224, 1, sky)
+        let dy = y - sy
+        for x in 82..183 {
+            let dx = x - sx
+            let d = dx * dx + dy * dy
+            if d < 2400 {
+                let glow = (2400 - d) / 48
+                mut ink = k_mix(sky, sun, glow * glow / 22)
+                if d <= 181 {
+                    ink = sun
+                    if mode == 2 and (dx - 6) * (dx - 6) + (dy + 4) * (dy + 4) < 145 {
+                        ink = k_mix(sky, sun, 48)
+                    }
+                }
+                tile(s, x, y, 1, 1, ink)
+            }
+        }
+    }
+    if mode != 0 {
+        let count = if mode == 2 { 88 } else { 29 }
+        for i in 0..count {
+            let x = noise(i, 33) * 221 / 256
+            let y = noise(i, 26) * 32 / 256
+            if x < 108 or x > 154 {
+                let lit = k_mix(sky_color(y, top, mid, low), sun, 90 + i % 5 * 29)
+                tile(s, x, y, 1, 1, lit)
+                if i % 8 == 3 {
+                    tile(s, x - 1, y, 3, 1, lit)
+                    tile(s, x, y - 1, 1, 3, lit)
+                    tile(s, x, y, 1, 1, sun)
+                }
+            }
+        }
+    }
+    for i in 0..14 {
+        let x = noise(i, 5) - 19
+        let y = 14 + noise(i, 6) / 9
+        let len = 7 + noise(i, 7) / 9
+        if x < 147 and x + len + 5 > 117 and y > sy - 15 and y < sy + 16 { continue }
+        let cloud = k_mix(sky_color(y, top, mid, low), sun, 66)
+        tile(s, x, y, len, 1, cloud)
+        tile(s, x + 4, y - 1, len / 2, 1, cloud)
+        tile(s, x + len + 2, y, 3, 1, cloud)
+    }
+    if mode != 2 {
+        for i in 0..3 {
+            let bx = 66 + i * 8
+            let by = if i == 1 { 19 } else { 23 + i }
+            tile(s, bx, by, 2, 1, near)
+            tile(s, bx + 2, by + 1, 1, 1, near)
+            tile(s, bx + 3, by, 2, 1, near)
+        }
+    }
+    // Distant ridges, a lake and broken reflected sunlight.
+    for x in 0..224 {
+        let depth = 18 - k_clamp(x, 0, 114) / 6 + k_clamp(x - 150, 0, 74) / 6
+        let a = 55 - depth - hills(x, 3, 24, 15) - hills(x, 8, 5, 5) + noise(x, 4) / 156
+        let b = 58 - depth - hills(x, 16, 23, 11) - hills(x, 3, 4, 4)
+        let c = 59 - depth - hills(x, 33, 17, 6) - noise(x, 17) / 96
+        tile(s, x, a, 1, 60 - a, k_mix(ridge, low, 82))
+        tile(s, x, b, 1, 60 - b, ridge)
+        tile(s, x, c, 1, 60 - c, near)
+    }
+    for j in 0..28 {
+        let water = k_mix(k_mix(mid, low, 125), near, j * 9)
+        tile(s, 0, 60 + j, 224, 1, water)
+        for i in 0..8 {
+            let x = noise(i + j * 8, 72)
+            tile(s, x, 60 + j, 2 + noise(i, j) / 26, 1, k_mix(water, near, 80))
+        }
+        let len = 3 + noise(j, 45) / 12
+        let spark = k_mix(water, sun, 238 - j * 7)
+        let xx = sx - len / 2 + noise(j, 31) / 35 - 3
+        tile(s, xx, 60 + j, len, 1, spark)
+        tile(s, xx - 5, 60 + j, 3, 1, spark)
+        tile(s, xx + len + 3, 60 + j, 2, 1, spark)
+    }
+    for x in 0..224 {
+        let edge = if x < 122 { x } else { (224 - x) * 3 / 2 }
+        let shore = 54 + edge / 3 + hills(x, 17, 21, 8)
+        if edge < 88 {
+            tile(s, x, shore, 1, 88 - shore, k_mix(near, dark, 108))
+            if trees and x % 3 == 0 {
+                pine(s, x, shore + 2, 5 + noise(x, 26) / 18, k_mix(near, dark, 108))
+            }
+        }
+        let land = 62 + edge / 2 + hills(x, 30, 16, 10)
+        tile(s, x, land, 1, 88 - land, dark)
+        if trees and edge < 68 and x % 5 == 1 {
+            pine(s, x, land + 1, 7 + noise(x, 19) * (75 - edge) / 520, dark)
+        }
+    }
+    if trees {
+        pine(s, 12, 72, 49, dark)
+        pine(s, 26, 76, 35, dark)
+        pine(s, 212, 74, 45, dark)
+        pine(s, 202, 80, 34, dark)
+    }
+    k_unclip(s)
+}

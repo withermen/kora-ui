@@ -1,0 +1,23 @@
+import studio
+extern "C" fn malloc(size: u64) -> *u8
+extern "C" fn free(p: *u8)
+extern "C" fn fopen(path: *u8, mode: *u8) -> *u8
+extern "C" fn fwrite(p: *u8, size: u64, count: u64, file: *u8) -> u64
+extern "C" fn fclose(file: *u8) -> i32
+
+fn main() -> i64 {
+    let p = malloc(2457600)
+    if p == null { return 1 }
+    defer free(p)
+    mut s: KSurface
+    mut app: Studio
+    if not k_surface(&s, p as *u32, 614400, 960, 640, 960) { return 2 }
+    studio_init(&app)
+    studio_frame(&app, &s, -1, -1, false, 0)
+    let file = fopen("build/studio.bgra", "wb")
+    if file == null { return 3 }
+    let size = fwrite(p, 1, 2457600, file)
+    let result = fclose(file)
+    if size != 2457600 or result != 0 { return 4 }
+    return 0
+}

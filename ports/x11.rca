@@ -1,0 +1,76 @@
+import examples.forma
+import file
+import xlib
+fn main() -> i64 {
+    let d=XOpenDisplay(null)
+    if d==null { puts("X11 display unavailable"); return 1 }
+    defer XCloseDisplay(d)
+    let n=XDefaultScreen(d)
+    if XDefaultDepth(d,n)!=24 { puts("24-bit X11 visual required"); return 2 }
+    let gc=XDefaultGC(d,n)
+    let w=XCreateSimpleWindow(d,XDefaultRootWindow(d),0,0,1280,800,0,0,0x101014)
+    defer XDestroyWindow(d,w)
+    XStoreName(d,w,"Forma | Kora UI 0.4")
+    mut hints:[24]i32
+    for i in 0..24 { hints[i]=0 }
+    hints[0]=48
+    hints[6]=1280; hints[7]=800; hints[8]=1280; hints[9]=800
+    XSetWMNormalHints(d,w,&hints[0])
+    mut closeAtom=XInternAtom(d,"WM_DELETE_WINDOW",0)
+    XSetWMProtocols(d,w,&closeAtom,1)
+    XSelectInput(d,w,1+4+8+64+32768+2097152)
+    let p=malloc(8192000)
+    if p==null { return 3 }
+    let img=XCreateImage(d,XDefaultVisual(d,n),24,2,0,p,1280,800,32,5120)
+    if img==null { free(p); return 4 }
+    // XDestroyImage owns and frees p, including the scratch tail.
+    defer XDestroyImage(img)
+    let depth=(p as u64+4096000) as *i32
+    mut surface:KSurface
+    if not k_surface(&surface,p as *u32,1024000,1280,800,1280) { return 5 }
+    mut app:Forma
+    if not forma_init(&app) { return 6 }
+    mut ev:[24]u64
+    let f=&ev[0] as *i32
+    mut x:i64=-1
+    mut y:i64=-1
+    mut down=false
+    let start=ticks()
+    XMapWindow(d,w)
+    while true {
+        mut key:i64=0
+        while XPending(d)>0 {
+            XNextEvent(d,&ev[0])
+            let kind=f[0]
+            if kind==33 and ev[7]==closeAtom { return 0 }
+            if kind==10 { key=K_CANCEL; down=false; break }
+            if kind==4 or kind==5 or kind==6 {
+                x=f[16] as i64
+                y=f[17] as i64
+                if kind!=6 and f[21]==1 { down=kind==4; break }
+            }
+            if kind==2 {
+                let k=XLookupKeysym(&ev[0],0)
+                if k==65307 { return 0 }
+                if k==65289 { key=K_TAB }
+                if k==65293 { key=K_ENTER }
+                if k==32 { key=K_SPACE }
+                if k==65361 { key=K_LEFT }
+                if k==65363 { key=K_RIGHT }
+                break
+            }
+        }
+        let now=ticks()-start
+        if not forma_frame(&app,&surface,depth,now,x,y,down,key) { return 7 }
+        if app.save {
+            app.save=false
+            if export_frame(surface.pixels) { app.saved=now+1500 }
+            else { puts("Export failed") }
+        }
+        XPutImage(d,w,gc,img,0,0,0,0,1280,800)
+        XFlush(d)
+        let dt=ticks()-start-now
+        if dt<16 { usleep(((16-dt)*1000) as i32) }
+    }
+    return 0
+}

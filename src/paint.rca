@@ -1,0 +1,142 @@
+import surface
+
+// Falloff from the squared distance to the rounded box's inset core.
+// The continuous curve avoids concentric bands even for broad shadows.
+pub fn k_shadow(s: *KSurface, x: i64, y: i64, w: i64, h: i64, radius: i64, spread: i64, ink: i64, alpha: i64) {
+    if w <= 0 or h <= 0 or alpha <= 0 or spread <= 0 { return }
+    let r = k_clamp(k_clamp(radius, 0, w / 2), 0, h / 2)
+    let limit = (r + spread) * (r + spread)
+    let span = limit - r * r
+    let x0 = k_clamp(x - spread, s.left, s.right)
+    let x1 = k_clamp(x + w + spread, x0, s.right)
+    let y0 = k_clamp(y - spread, s.top, s.bottom)
+    let y1 = k_clamp(y + h + spread, y0, s.bottom)
+    for j in y0..y1 {
+        let dy = j - k_clamp(j, y + r, y + h - r)
+        for i in x0..x1 {
+            let dx = i - k_clamp(i, x + r, x + w - r)
+            let d = dx * dx + dy * dy
+            if d < limit {
+                let t = k_clamp((limit - d) * 256 / span, 0, 256)
+                let a = alpha * t * t * t / 16777216
+                k_over(s, i, j, ink, a)
+            }
+        }
+    }
+}
+
+// Pack RGB into independent 20-bit lanes. A radius <= 128 keeps them disjoint.
+fn lanes(v: i64) -> i64 {
+    return ((v & 0xFF0000) << 24) | ((v & 0xFF00) << 12) | (v & 255)
+}
+
+fn k_blur_axis(src: *KSurface, dst: *KSurface, r: i64, vertical: bool) {
+    let len = if vertical { src.height } else { src.width }
+    let count = if vertical { src.width } else { src.height }
+    let srcStep = if vertical { src.stride } else { 1 }
+    let dstStep = if vertical { dst.stride } else { 1 }
+    let input = src.pixels
+    let output = dst.pixels
+    let size = r * 2 + 1
+    for row in 0..count {
+        let base = if vertical { row } else { row * src.stride }
+        mut at = if vertical { row } else { row * dst.stride }
+        mut sum: i64 = 0
+        for u in 0..size {
+            sum += lanes(input[base + k_clamp(u - r, 0, len - 1) * srcStep] as i64)
+        }
+        for t in 0..len {
+            let red = ((sum >> 40) + r) / size
+            let green = (((sum >> 20) & 0xFFFFF) + r) / size
+            let blue = ((sum & 0xFFFFF) + r) / size
+            output[at] = (0xFF000000 | (red << 16) | (green << 8) | blue) as u32
+            let a = k_clamp(t - r, 0, len - 1)
+            let b = k_clamp(t + r + 1, 0, len - 1)
+            sum -= lanes(input[base + a * srcStep] as i64)
+            sum += lanes(input[base + b * srcStep] as i64)
+            at += dstStep
+        }
+    }
+}
+
+// Full-surface two-pass box blur. Scratch must be disjoint from both surfaces.
+// src and dst may be the same surface. No implicit allocations.
+pub fn k_blur(src: *KSurface, dst: *KSurface, scratch: *KSurface, radius: i64) -> bool {
+    if src == null or dst == null or scratch == null { return false }
+    if src.width <= 0 or src.height <= 0 or radius < 1 or radius > 128 { return false }
+    if src.width != dst.width or src.height != dst.height { return false }
+    if src.width != scratch.width or src.height != scratch.height { return false }
+    if src.pixels == scratch.pixels or dst.pixels == scratch.pixels { return false }
+    k_blur_axis(src, scratch, radius, false)
+    k_blur_axis(scratch, dst, radius, true)
+    return true
+}
+
+// Reuse a blurred snapshot for multiple panels. The highlight and 1px rim
+// depend on the position within the pane, not the position on screen.
+pub fn k_glass(s: *KSurface, blur: *KSurface, x: i64, y: i64, w: i64, h: i64, radius: i64, tint: i64, opacity: i64) {
+    if w < 2 or h < 2 or blur.width != s.width or blur.height != s.height { return }
+    let r = k_clamp(k_clamp(radius, 1, w / 2), 1, h / 2)
+    let x0 = k_clamp(x, s.left, s.right)
+    let x1 = k_clamp(x + w, x0, s.right)
+    let y0 = k_clamp(y, s.top, s.bottom)
+    let y1 = k_clamp(y + h, y0, s.bottom)
+    let bg = blur.pixels
+    let dst = s.pixels
+    for j in y0..y1 {
+        let v = if j - y < h / 2 { j - y } else { y + h - j - 1 }
+        let dy = 2 * (r - v) - 1
+        let light = (h - (j - y)) * 24 / h
+        let veil = k_mix(tint, 0xFFFFFF, light)
+        let rim = 38 + light * 3
+        for i in x0..x1 {
+            let u = if i - x < w / 2 { i - x } else { x + w - i - 1 }
+            let dx = 2 * (r - u) - 1
+            let a = k_cover(dx, dy, r)
+            if a > 0 {
+                mut b: i64 = 0
+                if u > 0 and v > 0 { b = k_cover(dx, dy, r - 1) }
+                let base = bg[j * blur.stride + i] as i64
+                mut col = k_mix(base, veil, opacity)
+                if b < 256 { col = k_mix(col, 0xFFFFFF, rim * (256 - b) / 256) }
+                if a == 256 {
+                    dst[j * s.stride + i] = (col | 0xFF000000) as u32
+                } else { k_over(s, i, j, col, a) }
+            }
+        }
+    }
+}
+
+// Stroke with a one-pixel antialias band, vertically interpolated color.
+pub fn k_ring(s: *KSurface, cx: i64, cy: i64, r: i64, weight: i64, top: i64, bottom: i64, alpha: i64) {
+    if r <= 0 or weight <= 0 { return }
+    let inner = r - weight
+    let diam = r * 2
+    for j in 0..diam {
+        let y = 2 * j + 1 - diam
+        let color = k_mix(top, bottom, j * 256 / diam)
+        for i in 0..diam {
+            let x = 2 * i + 1 - diam
+            let d = x * x + y * y
+            let edge = 4 * r * r - d
+            if edge < -4 * r { continue }
+            let gap = d - 4 * inner * inner
+            if inner > 0 and gap < -4 * inner { continue }
+            mut a = k_clamp(128 + edge * 32 / r, 0, 256)
+            if inner > 0 { a = k_clamp(128 + gap * 32 / inner, 0, a) }
+            k_over(s, cx - r + i, cy - r + j, color, alpha * a / 256)
+        }
+    }
+}
+
+// Distribute a subpixel point over four neighbors in 1/256 px units.
+pub fn k_point(s: *KSurface, x: i64, y: i64, rgb: i64, alpha: i64) {
+    let a = x & 255
+    let b = y & 255
+    let px = x >> 8
+    let py = y >> 8
+    k_over(s, px, py, rgb, (256 - a) * (256 - b) * alpha / 65536)
+    k_over(s, px + 1, py, rgb, a * (256 - b) * alpha / 65536)
+    k_over(s, px, py + 1, rgb, (256 - a) * b * alpha / 65536)
+    k_over(s, px + 1, py + 1, rgb, a * b * alpha / 65536)
+}
