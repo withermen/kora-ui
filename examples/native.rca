@@ -1,0 +1,37 @@
+import koraui.native
+fn task(ctx:*u8) -> *u8 {
+    let n=ctx as *i64
+    *n=7
+    return ctx
+}
+fn draw(ctx:*u8,ui:*KUi) {
+    let w=ctx as *KNative
+    let s=ui.screen
+    k_rect(s,0,0,s.width,s.height,0x151929)
+    k_shaped(w,38,36,"Kora   •   İstanbul   مرحبا   🌍","Sans Bold 21",0xFFFFFF)
+    k_label(s,40,110,"F11    Tam ekran",K_INTER16,0xB7D3F1)
+    if w.dropped!=null { k_host_copy(w,w.dropped) }
+    if ui.key==111 {
+        let path=k_pick(w)
+        if path!=null { k_host_copy(w,path); k_host_free(w,path) }
+    }
+    if ui.key==97 {
+        mut value:i64=0
+        let t=k_work(w,task,&value as *u8)
+        k_join(w,t)
+        k_host_copy(w,"Kora")
+        let p=k_host_paste(w)
+        if p!=null {
+            if p[0]==75 and p[3]==97 and value==7 and w.monitors>0 and w.scale>0 { ui.panel=0x68DABE }
+            k_host_free(w,p)
+        }
+    }
+    if k_button(ui,1,48,270,180,54,"Rengi değiştir",false) { ui.panel=0xFE8221 }
+    k_round(s,48,150,s.width-96,88,18,ui.panel)
+}
+fn main() -> i64 {
+    mut w:KNative
+    k_native(&w,"Kora Native",640,400,&w as *u8,draw)
+    w.framed=false; w.ui.panel=0x927AFF
+    return k_desktop(&w,1)
+}

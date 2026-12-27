@@ -112,3 +112,120 @@ pub fn k_insert(e:*KEdit,cp:i64) -> bool {
     e.size+=len; e.cursor+=len; e.anchor=e.cursor
     return true
 }
+// Internal helper for one undoable selection replacement with validated bytes.
+fn k_substitute(e:*KEdit,p:*u8,n:i64) -> bool {
+    save_edit(e)
+    let delta=n-e.cursor+e.anchor
+    if delta>0 {
+        mut j=e.size+1
+        while j>e.cursor { j-=1; e.text[j+delta]=e.text[j] }
+    } else {
+        for j in e.cursor..=e.size { e.text[j+delta]=e.text[j] }
+    }
+    for j in 0..n { e.text[e.anchor+j]=p[j] }
+    e.size+=delta; e.cursor=e.anchor+n; e.anchor=e.cursor
+    return true
+}
+// Reverse dynamic programming. At each scalar boundary keep the furthest
+// accepting end offset. One row per atom. No recursive backtracking.
+fn match_atom(cp:i64,atom:i64) -> bool {
+    if atom== -1 { return cp!=10 }
+    if atom== -2 { return cp>=48 and cp<=57 }
+    if atom== -3 { return cp==32 or cp==10 or cp==9 or cp==13 }
+    if atom== -4 {
+        return (cp>=97 and cp<=122) or (cp>=65 and cp<=90) or (cp>=48 and cp<=57) or cp==95
+    }
+    return cp==atom
+}
+pub fn k_find(e:*KEdit,pat:*u8,from:i64) -> bool {
+    if pat==null or from<0 or from>=e.size { return false }
+    mut atoms:[128]i64; mut repeat:[128]i64
+    mut n:i64=0; mut i:i64=0
+    while pat[i]!=0 {
+        if n==128 { return false }
+        mut a=k_codepoint(pat,&i)
+        if a==46 { a= -1 }
+        elif a==42 or a==43 or a==63 { return false }
+        elif a==92 {
+            if pat[i]==0 { return false }
+            a=k_codepoint(pat,&i)
+            if a==100 { a= -2 }
+            elif a==115 { a= -3 }
+            elif a==119 { a= -4 }
+            elif a==110 { a=10 }
+        }
+        atoms[n]=a; repeat[n]=0
+        if pat[i]==42 or pat[i]==43 or pat[i]==63 { repeat[n]=pat[i] as i64; i+=1 }
+        n+=1
+    }
+    if n==0 { return false }
+    mut offsets:[4097]i64
+    mut cps:[4096]i64
+    mut row:[4097]i64
+    i=0; mut len:i64=0
+    while i<e.size {
+        row[len]=i; offsets[len]=i; cps[len]=k_codepoint(&e.text[0],&i); len+=1
+    }
+    row[len]=e.size; offsets[len]=e.size
+    while n>0 {
+        n-=1
+        let q=repeat[n]
+        mut j=len; mut next=row[j]
+        if q!=42 and q!=63 { row[j]= -1 }
+        while j>0 {
+            j-=1
+            let old=row[j]
+            mut best=if q==42 or q==63 { old } else { -1 }
+            if match_atom(cps[j],atoms[n]) {
+                if next>best { best=next }
+                if (q==42 or q==43) and row[j+1]>best { best=row[j+1] }
+            }
+            row[j]=best; next=old
+        }
+    }
+    for j in 0..len {
+        if offsets[j]>=from and row[j]>offsets[j] {
+            e.anchor=offsets[j]; e.cursor=row[j]; return true
+        }
+    }
+    return false
+}
+pub fn k_replace_match(e:*KEdit,text:*u8) -> bool {
+    if text==null or e.anchor>=e.cursor { return false }
+    let max=4096-e.size+e.cursor-e.anchor
+    mut buf:[4097]u8; mut n:i64=0
+    while text[n]!=0 {
+        if n>=max { return false }
+        buf[n]=text[n]; n+=1
+    }
+    buf[n]=0
+    mut j:i64=0
+    while j<n { if k_codepoint(&buf[0],&j)==65533 { return false } }
+    return k_substitute(e,&buf[0],n)
+}
+pub fn k_complete(e:*KEdit,words:**u8,count:i64) -> bool {
+    if words==null { return false }
+    mut a=e.cursor
+    while a>0 and match_atom(e.text[a-1] as i64,-4) { a-=1 }
+    let size=e.cursor-a
+    if size==0 { return false }
+    for i in 0..count {
+        let p=words[i]
+        if p==null { continue }
+        mut j:i64=0
+        while j<size and p[j]!=0 and p[j]==e.text[a+j] { j+=1 }
+        if j==size and p[j]!=0 { e.anchor=a; return k_replace_match(e,p) }
+    }
+    return false
+}
+// Locate a brace pair. Strings and comments are not tokenized.
+pub fn k_fold_end(e:*KEdit,start:i64) -> i64 {
+    if start<0 or start>=e.size or e.text[start]!=123 { return -1 }
+    mut level:i64=1
+    for j in start+1..e.size {
+        if e.text[j]==123 { level+=1 }
+        if e.text[j]==125 { level-=1 }
+        if level==0 { return j }
+    }
+    return -1
+}

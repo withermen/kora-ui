@@ -3,3 +3,6 @@ build/
 __pycache__/
 *.pyc
 .kora/
+bench/tauri/gen/
+bench/tauri/target/
+bench/flutter/.dart_tool/

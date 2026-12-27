@@ -1,7 +1,7 @@
 import src.lib
 import ports.file
 fn main() -> i64 {
-    let n=104857600
+    let n=1073741824
     let bytes=malloc(n as u64)
     if bytes==null { return 1 }
     defer free(bytes)

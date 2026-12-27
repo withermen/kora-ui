@@ -1,0 +1,51 @@
+import style
+// Bounded, straight-line per-channel program. Values and operands are Q8.
+pub struct KProgram {
+    pub count:i64
+    op:[16]i64
+    arg:[16]i64
+}
+pub fn k_compile(p:*KProgram,source:*u8) -> bool {
+    if p==null or source==null { return false }
+    mut code:KProgram; code.count=0
+    mut i=k_skip(source,0)
+    while source[i]!=0 {
+        if code.count==16 { return false }
+        let start=i
+        while source[i]!=0 and not k_space(source[i]) { i+=1 }
+        let n=code.count
+        if k_eq(source,start,i,"gain") { code.op[n]=1 }
+        elif k_eq(source,start,i,"add") { code.op[n]=2 }
+        elif k_eq(source,start,i,"tone") { code.op[n]=3 }
+        elif k_eq(source,start,i,"invert") { code.op[n]=4 }
+        else { return false }
+        i=k_skip(source,i)
+        let a=i; mut v:i64=0
+        while source[i]>=48 and source[i]<=57 {
+            v=v*10+(source[i] as i64)-48; i+=1
+            if v>4096 { return false }
+        }
+        if i==a or (code.op[n]==3 and v==0) { return false }
+        code.arg[n]=v; code.count+=1; i=k_skip(source,i)
+        if source[i]!=59 { return false }
+        i=k_skip(source,i+1)
+    }
+    if code.count==0 { return false }
+    *p=code
+    return true
+}
+pub fn k_run_shader(p:*KProgram,rgb:i64) -> i64 {
+    mut out:i64=0
+    for j in 0..3 {
+        mut v=(rgb>>(8*j))&255
+        for i in 0..p.count {
+            let a=p.arg[i]
+            if p.op[i]==1 { v=k_clamp(v*a/256,0,65535) }
+            elif p.op[i]==2 { v=k_clamp(v+a,0,65535) }
+            elif p.op[i]==3 { v=255*v/(v+a) }
+            else { v=k_clamp(a-v,0,65535) }
+        }
+        out=out|(k_clamp(v,0,255)<<(8*j))
+    }
+    return out
+}

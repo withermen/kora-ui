@@ -1,0 +1,508 @@
+import island
+import src.lib
+pub struct Desktop7 {
+    pub animate:bool
+    pub folded:bool
+    pub mode:i64
+    pub menu:bool
+    pub cmd:[33]u8
+    pub size:i64
+    pub reply:*u8
+    pub number:i64
+    pub op:i64
+    pub last:i64
+    pub error:bool
+    pub lift:i64
+    pub phase:i64
+    pub px:i64
+    pub py:i64
+    pub nx:i64
+    pub ny:i64
+    pub active:i64
+    pub drag:i64
+    pub dx:i64
+    pub dy:i64
+    pub stage:bool
+    pub notes:bool
+    pub down:bool
+    pub warm:bool
+    pub tilt:i64
+    pub palette:i64
+    pub stats:KStats
+    pub inspector:bool
+    pub triangles:i64
+    pub accent:i64
+    pub code:bool
+    pub source:KEdit
+    pub edit:KEdit
+    pub image:*u32
+    pub dirty:bool
+    pub paperDirty:bool
+}
+pub fn desk_init(d:*Desktop7,image:*u32) {
+    d.animate=true; d.folded=false; d.mode=3; d.menu=false; d.lift=0; d.phase=0
+    d.size=0; d.cmd[0]=0; d.reply="help   ls   cat   theme   clear"
+    d.op=0; d.number=0; d.last=0; d.error=false
+    d.px=60; d.py=125; d.nx=808; d.ny=175
+    d.active=1; d.drag=0; d.stage=true; d.notes=true
+    d.down=false; d.warm=false; d.tilt=267; d.palette=0
+    d.code=false; d.accent=0xFF995D; d.inspector=false; d.triangles=0
+    k_edit(&d.source)
+    let demo="fn main() -> i64 {\n    let ada = 7\n    return ada\n}"
+    mut n:i64=0
+    while demo[n]!=0 { k_insert(&d.source,demo[n] as i64); n+=1 }
+    k_edit(&d.edit); d.image=image
+    d.dirty=true; d.paperDirty=true
+}
+pub fn desk_paper(s:*KSurface,warm:bool) {
+    let top=if warm { 0x4B2348 } else { 0x101938 }
+    let mid=if warm { 0xDB5164 } else { 0x295684 }
+    let low=if warm { 0xFFC57B } else { 0x69E2CE }
+    for x in 0..1280 {
+        let edge=262+k_sin(x*3-652)*180/1024
+        for y in 0..800 {
+            let a=k_mix(top,mid,120+(x-y)/5)
+            let b=k_mix(a,low,246-(edge-y)*2)
+            let tint=k_mix(0x070E29,mid,(y-edge)/2)
+            let c=if y<edge { b } else { tint }
+            s.pixels[y*s.stride+x]=(0xFF000000|c) as u32
+        }
+        for j in 0..4 {
+            let start=553+j*70-k_sin(x*3+j*510+2118)*170/1024
+            let ridge=k_mix(low,mid,j*60)
+            for y in start..800 {
+                let c=k_mix(ridge,top,20+j*14+(y-start)*2)
+                s.pixels[y*s.stride+x]=(0xFF000000|c) as u32
+            }
+        }
+    }
+    for i in 0..155 {
+        let x=(i*1049+i*i*23)%1279; let y=57+(i*613+i*i*3)%248
+        k_fill(s,x,y,2,2,1,0xFFFFFF,40+i%113)
+    }
+}
+pub fn desk_trace(d:*Desktop7,scene:*Island,data:*u32) {
+    d.triangles=island_render(scene,d.image,data,d.tilt,d.palette,d.warm)
+    d.dirty=false
+}
+fn within(x:i64,y:i64,a:i64,b:i64,w:i64,h:i64) -> bool {
+    return x>=a and y>=b and x<a+w and y<b+h
+}
+fn show_app(d:*Desktop7,n:i64) {
+    d.menu=false
+    if n==2 and not d.notes { d.lift=32 }
+    if n==1 and not d.stage { d.lift=32 }
+    d.active=n
+    if n==1 { d.stage=true }
+    if n==2 { d.notes=true }
+}
+fn hide_app(d:*Desktop7,n:i64) {
+    if n==1 { d.stage=false; d.active=if d.notes { 2 } else { 0 } }
+    if n==2 { d.notes=false; d.active=if d.stage { 1 } else { 0 } }
+}
+fn open_tool(d:*Desktop7,n:i64) {
+    if n==8 { theme(d); return }
+    if n==0 { d.menu=not d.menu; return }
+    if n==1 { show_app(d,1); return }
+    d.mode=n
+    show_app(d,2)
+}
+fn theme(d:*Desktop7) {
+    d.warm=not d.warm; d.paperDirty=true; d.dirty=true
+}
+fn command(d:*Desktop7) {
+    let p=&d.cmd[0]; let n=d.size
+    d.reply="Komut bulunamadı"
+    if k_eq(p,0,n,"help") { d.reply="help   ls   cat   theme   clear" }
+    if k_eq(p,0,n,"ls") { d.reply="Notlar.md    main.rca    Ada.mesh" }
+    if k_eq(p,0,n,"cat") { d.reply=&d.edit.text[0] }
+    if k_eq(p,0,n,"clear") { d.reply="" }
+    if k_eq(p,0,n,"theme") { theme(d); d.reply="Tema değiştirildi" }
+    d.size=0; d.cmd[0]=0
+}
+fn calculate(d:*Desktop7,key:i64) {
+    if key==99 or key==67 { d.number=0; d.last=0; d.error=false; d.op=0; return }
+    if d.error { return }
+    if key==8 { d.number=d.number/10; return }
+    if key>=48 and key<=57 {
+        if d.number>=0 and d.number<10000000 { d.number=d.number*10+key-48 }
+        return
+    }
+    if key!=43 and key!=45 and key!=42 and key!=47 and key!=61 and key!=13 { return }
+    if d.op==43 { d.number+=d.last }
+    if d.op==45 { d.number=d.last-d.number }
+    if d.op==42 { d.number=d.last*d.number }
+    if d.op==47 {
+        if d.number==0 { d.error=true; return }
+        d.number=d.last/d.number
+    }
+    if d.number< -99999999 or d.number>99999999 { d.error=true; return }
+    if key==61 or key==13 { d.op=0 }
+    else { d.last=d.number; d.number=0; d.op=key }
+}
+fn click_window(d:*Desktop7,n:i64,x:i64,y:i64) {
+    show_app(d,n)
+    let w=if n==1 { 708 } else { 404 }
+    let l=if n==1 { d.px } else { d.nx }
+    let top=if n==1 { d.py } else { d.ny }
+    if y<top+56 {
+        if x>=l+w-56 { hide_app(d,n); return }
+        d.drag=n; d.dx=x-l; d.dy=y-top
+    } elif n==1 {
+        if y>top+433 {
+            for i in 0..3 {
+                if within(x,y,l+520+i*56,top+440,44,48) { d.palette=i; d.dirty=true }
+            }
+        } else { d.drag=3; d.dx=x }
+    } elif d.mode==3 {
+        if y>=top+112 and y<top+310 {
+            let row=(y-top-112)/66
+            d.code=row==1
+            open_tool(d,if row==2 { 1 } else { 2 })
+        }
+    } elif d.mode==5 {
+        if within(x,y,l+22,top+128,360,224) {
+            let keys="789/456*123-C0=+"
+            calculate(d,keys[(x-l-22)/90+4*((y-top-128)/56)] as i64)
+        }
+    } elif d.mode==7 {
+        if y>=top+104 and y<top+176 { theme(d) }
+        if y>=top+176 and y<top+248 { d.inspector=not d.inspector }
+    } elif d.mode!=2 { return }
+    elif y>=top+62 and y<top+110 {
+        d.code=x>=l+185
+    } elif y>=top+318 and x>l+290 {
+        let e=if d.code { &d.source } else { &d.edit }
+        k_select_all(e); k_delete(e,true)
+    }
+}
+pub fn desk_event(d:*Desktop7,x:i64,y:i64,down:bool,key:i64) {
+    if key==307 { d.animate=not d.animate; return }
+    if key==312 { d.inspector=not d.inspector; return }
+    if key==306 { d.accent=if d.accent==0xFF995D { 0x51DFC6 } else { 0xFF995D }; return }
+    if key==300 { show_app(d,1) }
+    elif key==301 { open_tool(d,2) }
+    elif key==302 { d.warm=not d.warm; d.paperDirty=true; d.dirty=true }
+    elif key==27 {
+        if d.menu { d.menu=false } else { hide_app(d,d.active) }
+    }
+    elif key==9 {
+        if d.active==1 { show_app(d,2) } else { show_app(d,1) }
+    } elif d.active==2 {
+        if d.mode==4 {
+            if key==13 { command(d) }
+            elif key==8 and d.size>0 { d.size-=1; d.cmd[d.size]=0 }
+            elif key>=32 and key<127 and d.size<32 { d.cmd[d.size]=key as u8; d.size+=1; d.cmd[d.size]=0 }
+        } elif d.mode==5 { calculate(d,key) }
+        elif d.mode==2 {
+            if d.code {
+                if key==305 { d.folded=not d.folded }
+                elif key!=0 { d.folded=false; k_edit_key(&d.source,key) }
+            } else { k_edit_key(&d.edit,key) }
+        }
+    } elif d.active==1 {
+        if key==K_LEFT or key==K_RIGHT {
+            d.tilt+=if key==K_RIGHT { 60 } else { -60 }
+            d.dirty=true
+        }
+        if key==32 { d.palette=(d.palette+1)%3; d.dirty=true }
+    }
+    if down and not d.down {
+        let p=d.stage and within(x,y,d.px,d.py,708,502)
+        let n=d.notes and within(x,y,d.nx,d.ny,404,374)
+        if within(x,y,356,695,568,86) { open_tool(d,(x-356)/71) }
+        elif x<158 and y<53 { open_tool(d,0) }
+        elif d.menu {
+            d.menu=false
+            if within(x,y,368,463,544,210) {
+                open_tool(d,1+(x-368)/136+4*((y-463)/105))
+            }
+        } elif p and (not n or d.active==1) { click_window(d,1,x,y) }
+        elif n { click_window(d,2,x,y) }
+    }
+    if down and d.drag==1 { d.px=k_clamp(x-d.dx,0,572); d.py=k_clamp(y-d.dy,57,180) }
+    if down and d.drag==2 { d.nx=k_clamp(x-d.dx,0,876); d.ny=k_clamp(y-d.dy,57,308) }
+    if down and d.drag==3 and x!=d.dx { d.tilt+=(x-d.dx)*2; d.dx=x; d.dirty=true }
+    if not down { d.drag=0 }
+    d.down=down
+}
+fn close_btn(s:*KSurface,x:i64,y:i64,ink:i64) {
+    let icon="<svg viewBox='0 0 24 24'><path d='M6 6 L18 18' stroke='currentColor' stroke-width='2'/><path d='M6 18 L18 6' stroke='currentColor' stroke-width='2'/></svg>"
+    k_svg(s,icon,x,y,22,22,ink)
+}
+fn isle_icon(s:*KSurface,x:i64,y:i64,size:i64,c:i64) {
+    let icon="<svg viewBox='0 0 48 48'><circle cx='34' cy='13' r='7' fill='#FFE3A4'/><path d='M3 38 L20 9 L37 38 Z'/><path d='M21 38 L33 20 L46 38 Z' fill='#A8B8FC'/></svg>"
+    k_svg(s,icon,x,y,size,size,c)
+}
+fn stage_window(s:*KSurface,d:*Desktop7) {
+    let x=d.px
+    let y=d.py
+    k_shadow(s,x,y+14,708,502,26,54,0x0D0923,110)
+    k_fill(s,x,y,708,502,26,0xABA5CF,178)
+    k_fill(s,x+1,y+1,706,500,25,0x101C2D,250)
+    isle_icon(s,x+20,y+13,31,0x8FF1DC)
+    k_label(s,x+62,y+36,"Ada",K_MANROPE18,0xFFFFFF)
+    k_label(s,x+118,y+36,"/    Deniz feneri",K_INTER16,0xABA7C2)
+    k_round(s,x+530,y+15,108,28,14,0x263950)
+    k_label(s,x+543,y+35,"4x MSAA",K_INTER16,0x96E8D5)
+    close_btn(s,x+660,y+17,0xD9D5E5)
+    desk_image(s,d)
+    k_label(s,x+26,y+473,"Modeli döndürmek için sürükle",K_INTER16,0xC5D4E4)
+    for i in 0..3 {
+        let xx=x+542+56*i
+        mut c:i64=0xFF533D
+        if i==1 { c=0x09BBAA }
+        if i==2 { c=0xB27CF5 }
+        if i==d.palette { k_ring(s,xx,y+467,20,2,0xFFFFFF,0xFFFFFF,250) }
+        k_ring(s,xx,y+467,14,14,k_mix(c,0xFFFFFF,120),c,256)
+    }
+}
+pub fn desk_image(s:*KSurface,d:*Desktop7) {
+    let x=d.px
+    let y=d.py
+    let src=d.image as *u64
+    for j in 0..376 {
+        let off=(y+56+j)*s.stride+x+18
+        let row=(&s.pixels[off]) as *u64
+        for i in 0..336 {
+            row[i]=src[j*336+i]
+        }
+    }
+
+}
+fn notes_window(s:*KSurface,d:*Desktop7) {
+    let x=d.nx
+    let y=d.ny
+    if d.mode!=2 { tool_window(s,d); return }
+    k_shadow(s,x,y+18,404,374,24,48,0x1D112A,100)
+    k_round(s,x,y,404,374,24,0xFAF8FF)
+    k_round(s,x+20,y+16,27,27,8,d.accent)
+    for i in 0..2 { k_rect(s,x+26,y+25+i*7,15-i*4,2,0xFFFFFF) }
+    k_label(s,x+58,y+36,"Çalışma alanı",K_MANROPE18,0x302A49)
+    close_btn(s,x+358,y+17,0x514C69)
+    mut area:KBox; mut tabs:[2]KBox; mut st:KStyle
+    k_box(&area,x+20,y+66,364,40)
+    k_style(&st); st.grid=true; st.columns=2; st.gap=5
+    k_layout(&area,&st,null,&tabs[0],2)
+    for i in 0..2 {
+        let selected=(i==1)==d.code
+        let box=&tabs[i]
+        k_round(s,box.x,box.y,box.w,40,11,if selected { 0xE5DCFB } else { 0xF1EEF8 })
+        k_center(s,box.x+box.w/2,box.y+26,if i==0 { "Notlar.md" } else { "main.rca" },K_INTER16,if selected { 0x59369B } else { 0x746E84 })
+    }
+    desk_text(s,d)
+    k_rect(s,x+24,y+317,356,1,0xDFD9EC)
+    k_label(s,x+24,y+350,if d.code { "F5   Katla / aç" } else { "F4   TR / US" },K_INTER16,0x79738B)
+    k_label(s,x+312,y+350,"Temizle",K_INTER16,0x7554B9)
+}
+pub fn desk_text(s:*KSurface,d:*Desktop7) {
+    let x=d.nx; let y=d.ny
+    k_rect(s,x+18,y+118,368,195,0xFAF8FF)
+    mut b:KBox
+    if d.code {
+        let e=&d.source
+        k_box(&b,x+54,y+134,290,174)
+        mut open:i64=0
+        while open<e.size and e.text[open]!=123 { open+=1 }
+        let folded=d.folded and k_fold_end(e,open)>open
+        if folded {
+            let save=e.text[open+1]; e.text[open+1]=0
+            k_clip(s,x+54,y+129,280,34)
+            k_label(s,x+54,y+152,&e.text[0],K_INTER16,0x7655BC)
+            k_label(s,x+54+k_width(&e.text[0],K_INTER16),y+152," … }",K_INTER16,0x7655BC)
+            k_unclip(s); e.text[open+1]=save
+        }
+        else { k_editor(s,&b,e,d.active==2,false,0x373452) }
+        mut row:i64=0; mut start:i64=0
+        for j in 0..=e.size {
+            if e.text[j]==10 or j==e.size {
+                if row<6 { k_number(s,x+25,y+152+29*row,row+1,0x938CA6) }
+                if row<52 { k_rect(s,x+350,y+137+3*row,k_clamp(j-start,1,30),2,0xA09ABA) }
+                row+=1; start=j+1
+                if folded { break }
+            }
+        }
+    } else {
+        k_label(s,x+26,y+158,"Ada günlüğü",K_MANROPE30,0x2B2441)
+        k_box(&b,x+24,y+180,352,128)
+        if d.edit.size==0 { k_label(s,x+27,y+198,"Bir not yaz…",K_INTER16,0x8E889D) }
+        k_editor(s,&b,&d.edit,d.active==2,true,0x504961)
+    }
+}
+fn tool_title(n:i64) -> *u8 {
+    if n==1 { return "Ada 3D" }
+    if n==2 { return "Editör" }
+    if n==3 { return "Dosyalar" }
+    if n==4 { return "Terminal" }
+    if n==5 { return "Hesap" }
+    if n==6 { return "Sistem" }
+    if n==7 { return "Ayarlar" }
+    return "Tema"
+}
+fn tool_icon(s:*KSurface,x:i64,y:i64,n:i64) {
+    mut c:i64=0xFF8353
+    if n==0 { c=0x20AF96 }
+    if n==1 { c=0x765EE3 }
+    if n==2 { c=0xFAF6EA }
+    if n==3 { c=0x398AFA }
+    if n==4 { c=0x273145 }
+    if n==6 { c=0x138069 }
+    if n==7 { c=0x697B99 }
+    k_round(s,x,y,52,52,14,c)
+    if n==0 {
+        for i in 0..4 { k_round(s,x+11+17*(i%2),y+11+17*(i/2),13,13,4,0xF1FFFF) }
+    } elif n==1 { isle_icon(s,x+4,y+3,44,0xFAFAFF) }
+    elif n==2 {
+        k_round(s,x,y,52,20,10,0xFFBD41); k_rect(s,x,y+10,52,9,0xFFBD41)
+        for i in 0..3 { k_rect(s,x+11,y+25+7*i,30-i*4,3,0xA99D85) }
+    } elif n==3 {
+        k_round(s,x+8,y+12,18,17,4,0xBBECFE)
+        k_round(s,x+8,y+16,36,24,5,0xBBECFE)
+        k_round(s,x+8,y+21,36,19,4,0xF4FCFF)
+    } elif n==4 {
+        k_svg(s,"<svg viewBox='0 0 32 32'><path d='M3 6 L13 16 L3 26' stroke='#83F4CD' stroke-width='4'/><path d='M16 25 L30 25' stroke='#ffffff' stroke-width='3'/></svg>",x+10,y+9,32,32,0xFFFFFF)
+    } elif n==5 {
+        k_round(s,x+10,y+10,32,10,3,0xFFF9E6)
+        for j in 0..6 { k_round(s,x+11+(j%3)*11,y+25+(j/3)*10,8,7,3,0xFFF2EB) }
+    } elif n==6 {
+        for j in 0..4 {
+            let h=11+(j*14)%25
+            k_round(s,x+9+9*j,y+41-h,6,h,3,0xA8FFE7)
+        }
+    } elif n==7 {
+        for j in 0..3 {
+            k_rect(s,x+10,y+14+11*j,32,3,0xDBEDFF)
+            k_round(s,x+12+(j%2)*16,y+11+j*11,10,10,5,0xFFFFFF)
+        }
+    } else { k_round(s,x+10,y+10,32,32,16,0xFFF0A3) }
+}
+fn tool_window(s:*KSurface,d:*Desktop7) {
+    let x=d.nx; let y=d.ny; let n=d.mode
+    let ink=0x162A41; let dim=0x5F7589
+    k_shadow(s,x,y+12,404,374,25,40,0x051021,112)
+    k_round(s,x,y,404,374,25,0xF4F9FC)
+    k_label(s,x+26,y+40,tool_title(n),K_MANROPE22,ink)
+    close_btn(s,x+358,y+18,dim)
+    if n==3 {
+        k_round(s,x+20,y+59,364,38,11,0xE4EFF6)
+        k_label(s,x+35,y+84,"Kora    /    Projeler    /    Ada",K_INTER16,0x376289)
+        for i in 0..3 {
+            let a=y+112+i*66
+            if i==0 { k_round(s,x+20,a,364,60,12,0xD8F3EF) }
+            let c=if i==0 { 0x099684 } else { if i==1 { 0x397DDA } else { 0x8962CE } }
+            k_round(s,x+32,a+10,34,40,7,c)
+            k_rect(s,x+40,a+23,18,3,0xFFFFFF); k_rect(s,x+40,a+31,12,3,0xFFFFFF)
+            let name=if i==0 { "Notlar.md" } else { if i==1 { "main.rca" } else { "Ada.mesh" } }
+            k_label(s,x+84,a+37,name,K_MANROPE18,ink)
+            let tag=if i==0 { "Markdown" } else { if i==1 { "Roca" } else { "3D" } }
+            k_label(s,x+275,a+36,tag,K_INTER16,dim)
+        }
+        k_rect(s,x+24,y+318,356,1,0xD0DFE8)
+        k_label(s,x+26,y+350,"3 öğe",K_INTER16,dim)
+        k_round(s,x+281,y+338,8,8,4,0x10B881)
+        k_label(s,x+298,y+348,"Bellekte",K_INTER16,dim)
+    } elif n==4 {
+        k_round(s,x+18,y+60,368,294,16,0x111F32)
+        k_label(s,x+34,y+98,"kora   /   shell",K_MANROPE18,0x71E7CD)
+        k_label(s,x+34,y+140,d.reply,K_INTER16,0xC8D9EE)
+        k_label(s,x+34,y+202,">",K_INTER18,0x79DDB7)
+        k_label(s,x+58,y+202,&d.cmd[0],K_INTER16,0xFFFFFF)
+        k_rect(s,x+60+k_width(&d.cmd[0],K_INTER16),y+184,2,21,0x79DDB7)
+    } elif n==5 {
+        k_round(s,x+24,y+60,354,54,13,0xE3EEF7)
+        if d.error { k_label(s,x+40,y+94,"Hata",K_MANROPE18,0xE24940) }
+        else {
+            if d.number<0 { k_label(s,x+38,y+94,"-",K_INTER16,ink) }
+            k_number(s,x+50,y+94,if d.number<0 { -d.number } else { d.number },ink)
+        }
+        let keys="789/456*123-C0=+"
+        mut txt:[2]u8; txt[1]=0
+        for j in 0..16 {
+            txt[0]=keys[j]
+            let a=x+22+90*(j%4); let b=y+128+56*(j/4)
+            k_round(s,a,b,83,49,12,if j%4==3 { 0xFFCE9A } else { 0xD2EAE9 })
+            k_center(s,a+41,b+32,&txt[0],K_MANROPE18,ink)
+        }
+    } elif n==6 {
+        for j in 0..4 {
+            let a=y+76+j*68
+            k_round(s,x+22,a,360,55,13,0xE0ECF4)
+            mut label="Kare"; mut value=d.stats.frames
+            if j==1 { label="Son çizim (us)"; value=d.stats.elapsed }
+            if j==2 { label="Üçgen"; value=d.triangles }
+            if j==3 { label="Tamponlar (KiB)"; value=d.stats.bytes/1024 }
+            k_label(s,x+38,a+34,label,K_INTER16,dim)
+            k_number(s,x+262,a+34,value,ink)
+        }
+    } else {
+        k_label(s,x+30,y+83,"Görünüm",K_INTER16,dim)
+        for i in 0..2 {
+            let a=y+104+72*i
+            let on=if i==0 { d.warm } else { d.inspector }
+            k_round(s,x+22,a,360,61,14,0xDFEAF2)
+            k_label(s,x+38,a+37,if i==0 { "Sıcak renkler" } else { "İnceleyici" },K_INTER18,ink)
+            k_round(s,x+310,a+17,50,28,14,if on { 0x159A8C } else { 0x8598B3 })
+            k_round(s,x+313+if on { 22 } else { 0 },a+20,22,22,11,0xFFFFFF)
+        }
+        k_label(s,x+30,y+308,"Klavye    F4   TR / US",K_INTER16,dim)
+    }
+}
+fn dock(s:*KSurface,d:*Desktop7) {
+    k_shadow(s,350,708,580,82,27,15,0x081426,72)
+    k_fill(s,350,695,580,86,27,0xD8FFF8,122)
+    k_fill(s,351,696,578,84,26,0x091527,193)
+    for i in 0..8 {
+        let x=366+71*i
+        tool_icon(s,x,708,i)
+        if (i==1 and d.stage) or (i==d.mode and d.notes) { k_round(s,x+19,767,14,4,2,0xA4FFEB) }
+    }
+    if d.menu {
+        k_shadow(s,355,414,570,274,28,25,0x051129,123)
+        k_round(s,355,404,570,274,28,0x132338)
+        k_label(s,386,444,"Uygulamalar",K_MANROPE22,0xFFFFFF)
+        for j in 0..8 {
+            let x=436+(j%4)*136; let y=467+(j/4)*105
+            tool_icon(s,x-26,y,j+1)
+            k_center(s,x,y+78,tool_title(j+1),K_INTER16,0xF2F6FF)
+        }
+    }
+}
+pub fn desk_paint(s:*KSurface,wall:*KSurface,d:*Desktop7) {
+    let a=wall.pixels as *u64
+    let b=s.pixels as *u64
+    for i in 0..512000 { b[i]=a[i] }
+    desk_stars(s,d)
+    k_fill(s,0,0,1280,54,0,0x091322,192)
+    for j in 0..3 { k_fill(s,26+j*3,15+j*9,24,6,3,k_mix(0xFFF6CD,0x5FF7D1,j*128),256) }
+    k_label(s,73,35,"Kora",K_MANROPE22,0xFFFFFF)
+    k_rect(s,149,17,1,22,0x41566A)
+    k_label(s,172,34,"Masaüstü    /    0.7.0",K_INTER16,0xD1E2F3)
+    k_label(s,844,34,"F2   Editör       F3   Tema       F12   İncele",K_INTER16,0xE0F1FF)
+    k_fill(s,1170,23,9,9,5,0x56EBC7,256)
+    k_label(s,1190,34,"QEMU",K_INTER16,0xD1F0EE)
+    let before=d.py; let other=d.ny
+    if d.active==1 { d.py+=d.lift } else { d.ny+=d.lift }
+    if d.active==2 {
+        if d.stage { stage_window(s,d) }
+        if d.notes { notes_window(s,d) }
+    } else {
+        if d.notes { notes_window(s,d) }
+        if d.stage { stage_window(s,d) }
+    }
+    d.py=before; d.ny=other
+    dock(s,d)
+    if d.inspector { k_inspector(s,&d.stats,if d.active==1 { "Studio / Ada" } else { "Studio / Editör" },d.triangles,d.accent) }
+}
+pub fn desk_cursor(s:*KSurface,mx:i64,my:i64) {
+    let cursor="<svg viewBox='0 0 24 28'><path d='M1 1 L22 16 L13 17 L17 25 L12 27 L8 19 L2 25 Z' fill='#ffffff' stroke='#171526' stroke-width='2'/></svg>"
+    k_svg(s,cursor,mx,my,21,25,0xFFFFFF)
+}
+
+pub fn desk_stars(s:*KSurface,d:*Desktop7) {
+    for i in 0..11 {
+        let x=20+(i*173+d.phase*2)%1240
+        let y=73+(i*17)%15+k_sin(d.phase*30+i*551)*8/1024
+        let alpha=135+k_sin(d.phase*42+i*870)*87/1024
+        k_fill(s,x-4,y,10,2,1,0xFFFFFF,alpha); k_fill(s,x,y-4,2,10,1,0xFFFFFF,alpha)
+    }
+}

@@ -3,8 +3,8 @@ import src.lib
 pub struct Island {
     v:[5000]KPoint3
     idx:[15000]u32
-    cmd:[220]KDraw
-    pass:KPass
+    pub cmd:[220]KDraw
+    pub pass:KPass
     next:i64
     offset:i64
     cs:i64
@@ -46,7 +46,7 @@ fn shape(a:*Island,x:i64,y:i64,z:i64,rx:i64,rz:i64,r:i64,h:i64,n:i64,color:i64) 
     mut m:KMaterial; k_material(&m,color)
     if color==0xFFFCE0 { m.texture=&a.stripes }
     if color==0xFFEE8A { m.emission=255 }
-    if color==0x304767 { m.metal=130; m.rough=92 }
+    if color==0x304767 { m.metal=130; m.rough=92; m.pbr=true }
     k_submit(&a.pass,&a.v[base],a.next-base,&a.idx[start],a.offset-start,&m)
 }
 fn pine(a:*Island,x:i64,z:i64,size:i64) {

@@ -17,7 +17,7 @@ out8:
     outb %al,%dx
     ret
 
-// Wake on keyboard or auxiliary port. IRQ handlers acknowledge the PIC only.
+// Wake on timer, keyboard or auxiliary port. IRQ handlers acknowledge the PIC only.
 // The Roca loop drains the 8042 with interrupts disabled.
 irq_init:
     cli
@@ -53,7 +53,7 @@ irq_init:
     mov $1,%al
     outb %al,$0x21
     outb %al,$0xa1
-    mov $0xf9,%al
+    mov $0xf8,%al
     outb %al,$0x21
     mov $0xef,%al
     outb %al,$0xa1
@@ -86,3 +86,23 @@ idtr: .word 4095
 .align 16
 idt: .skip 4096
 .section .note.GNU-stack,"",@progbits
+
+.section .text
+.code64
+// Exactly 1280 BGRA pixels. Unaligned, no accesses beyond the row.
+.global copy_span
+copy_span:
+    mov $80,%ecx
+1:  movdqu 0(%rsi),%xmm0
+    movdqu 16(%rsi),%xmm1
+    movdqu 32(%rsi),%xmm2
+    movdqu 48(%rsi),%xmm3
+    movdqu %xmm0,0(%rdi)
+    movdqu %xmm1,16(%rdi)
+    movdqu %xmm2,32(%rdi)
+    movdqu %xmm3,48(%rdi)
+    add $64,%rdi
+    add $64,%rsi
+    dec %ecx
+    jnz 1b
+    ret

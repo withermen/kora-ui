@@ -1,7 +1,8 @@
 import input
 import drivers.virtio
-import examples.desktop6
+import examples.desktop7
 import examples.island
+extern "C" fn copy_span(dst:*u64,src:*u64)
 // QEMU PC HPET, monotonic microseconds.
 fn time_us() -> i64 {
     let hpet=0xFED00000 as *volatile u64
@@ -15,7 +16,7 @@ fn present(d:*VDisplay,s:*KSurface) -> bool {
     for y in 0..800 {
         let dst=y*d.stride/2
         let off=y*640
-        for x in 0..640 { out[dst+x]=src[off+x] }
+        copy_span(&out[dst],&src[off])
     }
     barrier()
     return vg_flush(d,0,0,1280,800)
@@ -45,14 +46,14 @@ fn present_zone(d:*VDisplay,s:*KSurface,x:i64,y:i64,w:i64,h:i64) -> bool {
 }
 @export
 fn kora_boot() {
-    print_boot("BOOT6 ")
+    print_boot("BOOT7 ")
     mut device:VDisplay
     if not vg_open(&device) { print_boot(" GPU_ERR"); return }
     mut input:Pointer
     if not ps_start(&input) { print_boot("PS2_ERR"); return }
     let clock=0xFED00000 as *volatile u64
     clock[2]=1
-    mut desk:Desktop6
+    mut desk:Desktop7
     k_stats(&desk.stats,time_us())
     k_account(&desk.stats,3*4096000+1010688+8347648)
     desk_init(&desk,0x1800000 as *u32)
@@ -96,13 +97,33 @@ fn kora_boot() {
         barrier()
         if not refresh_pointer(&device,mx,my) { print_boot("CURSOR_ERR"); return }
         k_record(&desk.stats,begin,time_us(),not onlyPointer or input.x!=oldX or input.y!=oldY)
+        if desk.lift>0 {
+            desk.lift=desk.lift/3; desk.phase+=3; onlyPointer=false; textOnly=false; orbitOnly=false; continue
+        }
         print_boot("FRAME\n")
-        while not ps_event(&input) { wait_input() }
+        mut last=time_us()
+        while not ps_event(&input) {
+            wait_input()
+            let now=time_us()
+            if desk.animate and now-last>90000 and my>104 and desk.py>=122 and desk.ny>=122 and not desk.inspector {
+                last=now; desk.phase=(desk.phase+1)%1240
+                for y in 60..102 {
+                    copy_span((&s.pixels[y*1280]) as *u64,(&paper.pixels[y*1280]) as *u64)
+                }
+                desk_stars(&s,&desk)
+                for y in 60..102 {
+                    copy_span((&device.fb[y*device.stride]) as *u64,(&s.pixels[y*1280]) as *u64)
+                }
+                barrier()
+                if not vg_flush(&device,0,60,1280,42) { return }
+            }
+        }
         if input.key!=0 { print_boot("KEY ") } else { print_boot("POINTER ") }
         onlyPointer=input.key==0 and not input.down and not desk.down
         textOnly=desk.active==2 and (input.key==8 or (input.key>=32 and input.key<=126))
         orbitOnly=desk.active==1 and ((desk.drag==3 and input.down and input.key==0) or input.key==K_LEFT or input.key==K_RIGHT)
+        if not onlyPointer and not textOnly and not orbitOnly { desk.phase=(desk.phase+1)%1240 }
         desk_event(&desk,input.x,input.y,input.down,input.key)
-        if desk.inspector { textOnly=false; orbitOnly=false }
+        if desk.inspector or desk.menu or (desk.mode!=2 and textOnly) { textOnly=false; orbitOnly=false }
     }
 }

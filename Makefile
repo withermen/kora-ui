@@ -21,7 +21,7 @@ window-test: desktop
 test: | build
 	mkdir -p build/consumer
 	cd build/consumer && $(ROCA) install ../.. --local && $(ROCA) run ../../tests/package.rca
-	@set -e; for t in core input modern layout svg accel studio timer scene v5 v6 document; do \
+	@set -e; for t in core input modern layout svg accel studio timer scene v5 v6 v7 document; do \
 		$(ROCA) run tests/$$t.rca; echo "$$t OK"; \
 	done
 
@@ -31,7 +31,7 @@ test: | build
 	cd build/consumer && $(ROCA) build memory.rca --freestanding --target arctian-x64 -o memory.o && nm -u memory.o > imports.txt && test ! -s imports.txt
 
 cross: | build
-	$(ROCA) build examples/desktop6.rca --target arctian-arm64 --freestanding -o build/desktop.arm64.o
+	$(ROCA) build examples/desktop7.rca --target arctian-arm64 --freestanding -o build/desktop.arm64.o
 	$(ROCA) build src/lib.rca --target arctian-x64 --freestanding -o build/kora.x64.o
 	$(ROCA) build src/lib.rca --target arctian-arm64 --freestanding -o build/kora.arm64.o
 	$(ROCA) build src/lib.rca --target win-x64 --freestanding -o build/kora.win.obj
@@ -102,3 +102,37 @@ board-test: board
 	xvfb-run -a -s '-screen 0 1280x800x24' python3 tests/board.py
 idle-test: direct
 	xvfb-run -a python3 tests/idle.py
+
+.PHONY: native
+native: | build
+	mkdir -p build/native
+	cp examples/native.rca build/native/main.rca
+	cd build/native && $(ROCA) install ../.. --local && $(ROCA) build main.rca -o app
+
+.PHONY: simd-test parallel-test
+simd-test: | build
+	$(ROCA) build tests/simd.rca -c -o build/simd.o
+	$(CC) -ffreestanding -O3 $(SIMD_FLAGS) ports/resolve.c build/simd.o -o build/test-simd
+	./build/test-simd
+parallel-test: | build
+	$(ROCA) run tests/parallel.rca
+
+MINGW_CC ?= x86_64-w64-mingw32-gcc
+.PHONY: win32
+win32: | build
+	$(ROCA) build examples/platform.rca --freestanding --target win-x64 -o build/platform.obj
+	$(MINGW_CC) -O2 -Wall -municode -mwindows ports/win32.c build/platform.obj -lgdi32 -o build/kora.exe
+
+ARM_CC ?= aarch64-linux-gnu-gcc
+.PHONY: arm-test native-test
+arm-test: | build
+	$(ROCA) build tests/simd.rca --target arctian-arm64 --freestanding -o build/simd.arm64.o
+	$(ARM_CC) -O3 -ffreestanding -static ports/resolve.c build/simd.arm64.o -o build/test-arm
+	qemu-aarch64 build/test-arm
+	@set -e; for t in v6 v7; do \
+		$(ROCA) build tests/$$t.rca --target arctian-arm64 --freestanding -o build/$$t.arm64.o; \
+		$(ARM_CC) -static build/$$t.arm64.o -o build/$$t-arm; \
+		qemu-aarch64 build/$$t-arm; \
+	done
+native-test: native
+	xvfb-run -a python3 tests/native.py

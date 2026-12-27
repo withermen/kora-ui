@@ -1,0 +1,71 @@
+import src.lib
+fn main() -> i64 {
+    mut clock:KClock
+    if not k_clock(&clock,144,0) { return 1 }
+    mut frames:i64=0
+    for i in 0..1000 { if k_frame_due(&clock,i*1000) { frames+=1 } }
+    if frames!=144 { return 2 }
+    mut a:KSpring; k_spring_init(&a,0,0)
+    for i in 0..120 { k_spring(&a,100,16,225,25) }
+    if a.pos!=102400 { return 3 }
+    k_spring_init(&a,0,300)
+    if k_spring(&a,0,100,0,6)<=0 or a.speed>=307200 { return 4 }
+    if k_gesture(3,0,502)!=2 or k_gesture(111,21,201)!=5 { return 5 }
+    mut keys:[2]KKeyframe; keys[0].ms=0; keys[0].value=0; keys[1].value=100; keys[1].ms=1000
+    if k_track(&keys[0],2,500)!=50 or k_parallax(300,100,512)!=100 { return 6 }
+    mut e:KEdit; k_edit(&e)
+    k_insert(&e,351); k_insert(&e,97); k_insert(&e,49); k_insert(&e,50); k_insert(&e,51)
+    if not k_find(&e,".a\\d+",0) or e.cursor!=6 { return 7 }
+    if not k_replace_match(&e,"ret") or e.size!=3 { return 8 }
+    mut words:[2]*u8; words[0]="import"; words[1]="return"
+    if not k_complete(&e,&words[0],2) or e.size!=6 { return 9 }
+    if not k_undo(&e) or e.size!=3 or not k_undo(&e) or e.size!=6 { return 10 }
+    if k_find(&e,".*Z",0) or not k_find(&e,"a?\\d+",0) or e.anchor!=2 { return 11 }
+    k_insert(&e,123); k_insert(&e,123); k_insert(&e,125); k_insert(&e,125)
+    if k_fold_end(&e,2)!=5 { return 12 }
+    mut program:KProgram
+    if not k_compile(&program,"gain 512; tone 255;") { return 13 }
+    if k_compile(&program,"tone 0;") or k_run_shader(&program,0xFF0000)!=0xAA0000 { return 14 }
+    mut j:KJoint; mut k:KJoint
+    for i in 0..12 { j.m[i]=0; k.m[i]=0 }
+    for i in 0..3 { j.m[i*5]=1024; k.m[i*5]=1024 }
+    k.m[3]=10240
+    mut pts:[3]KPoint3; mut idx:[3]u32
+    for i in 0..3 {
+        pts[i].x= -24; pts[i].y= -24; pts[i].z=40
+        pts[i].u=0; pts[i].v=0; idx[i]=i as u32
+    }
+    k_skin(&pts[0],&pts[0],&j,&k,512)
+    if pts[0].x!= -19 { return 15 }
+    pts[0].z= -15; pts[1].x=31; pts[2].y=31
+    mut pix:[4096]u32; mut old:[4096]u32
+    mut mem:[98304]u32; mut s:KSurface; mut g:KPass; mut cmd:KDraw
+    mut m:KMaterial; k_material(&m,0xF06040); m.program=&program
+    if not k_shader(&m,"base #f06040; pbr 1;") or not m.pbr { return 24 }
+    if k_pbr(&m,0,0,0,0)==k_pbr(&m,256,256,256,256) { return 25 }
+    m.program=&program
+    mut normal:KSurface; mut one:u32=0x8080FF
+    k_surface(&normal,&one,1,1,1,1); m.normal=&normal
+    k_surface(&s,&pix[0],4096,64,64,64)
+    for pass in 0..4 {
+        k_rect(&s,0,0,64,64,0)
+        if not k_pass(&g,&s,&cmd,1,&mem[0],98304,40) { return 16 }
+        g.near=10; g.cull=true
+        if pass==2 { idx[1]=2; idx[2]=1 }
+        if pass==3 { idx[1]=1; idx[2]=2; g.far=10 }
+        if not k_submit(&g,&pts[0],3,&idx[0],3,&m) { return 17 }
+        if pass==1 {
+            k_prepare(&g)
+            for tile in 0..16 { k_tile(&g,16*(tile%4),16*(tile/4),16,16) }
+            k_resolve(&g,false,false)
+        } else { k_execute(&g,false,false) }
+        mut count:i64=0
+        for i in 0..4096 {
+            if pass==0 { old[i]=pix[i] }
+            if pass==1 and old[i]!=pix[i] { return 18 }
+            if (pix[i]&0xFFFFFF)!=0 { count+=1 }
+        }
+        if (pass<2 and count<100) or (pass>=2 and count>0) { return 19+pass }
+    }
+    return 0
+}

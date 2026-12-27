@@ -1,0 +1,27 @@
+import src.parallel
+import examples.island
+import ports.file
+fn main() -> i64 {
+    let data=malloc(10600000)
+    if data==null { return 1 }
+    defer free(data)
+    mut a:Island
+    let p=data as *u32; let mem=&p[505344]
+    let count=island_render(&a,p,mem,115,0,false)
+    if count<=0 { return 2 }
+    // island_render's local surface has expired. Re-bind a new pass.
+    mut s:KSurface
+    k_surface(&s,&p[252672],252672,672,376,672)
+    k_rect(&s,0,0,672,376,0)
+    mut pass:KPass
+    if not k_pass(&pass,&s,&a.cmd[0],220,mem,2086912,760) { return 3 }
+    pass.used=a.pass.used
+    k_parallel(&pass,4,192,false,false)
+    for i in 0..252672 { p[i]=p[252672+i] }
+    k_rect(&s,0,0,672,376,0)
+    if not k_pass(&pass,&s,&a.cmd[0],220,mem,2086912,760) { return 4 }
+    pass.used=a.pass.used
+    k_execute(&pass,false,false)
+    for i in 0..252672 { if p[i]!=p[252672+i] { return 5 } }
+    return 0
+}

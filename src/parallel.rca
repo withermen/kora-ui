@@ -1,0 +1,39 @@
+// Optional 64-bit POSIX port. On modern glibc this can be linked directly.
+import lib
+type KThreadStart=fn(*u8) -> *u8
+extern "C" fn pthread_create(id:*u64,attr:*u8,start:KThreadStart,arg:*u8) -> i32
+extern "C" fn pthread_join(id:u64,status:**u8) -> i32
+struct Batch {
+    pass:*KPass
+    index:i64
+    count:i64
+    cols:i64
+    rows:i64
+    size:i64
+    thread:u64
+    started:bool
+}
+fn tile_batch(ptr:*u8) -> *u8 {
+    let b=ptr as *Batch
+    mut i=b.index
+    while i<b.cols*b.rows {
+        k_tile(b.pass,(i%b.cols)*b.size,(i/b.cols)*b.size,b.size,b.size)
+        i+=b.count
+    }
+    return null
+}
+pub fn k_parallel(g:*KPass,workers:i64,tile:i64,ao:bool,bloom:bool) {
+    let size=k_clamp(tile,16,2048)
+    let cols=(g.screen.width+size-1)/size; let rows=(g.screen.height+size-1)/size
+    let n=k_clamp(workers,1,k_clamp(cols*rows,1,32))
+    mut batch:[32]Batch
+    k_prepare(g)
+    for i in 0..n {
+        let b=&batch[i]
+        b.pass=g; b.index=i; b.count=n; b.cols=cols; b.rows=rows; b.size=size
+        b.started=i!=n-1 and pthread_create(&b.thread,null,tile_batch,b as *u8)==0
+        if not b.started { tile_batch(b as *u8) }
+    }
+    for i in 0..n { if batch[i].started { pthread_join(batch[i].thread,null) } }
+    k_resolve(g,ao,bloom)
+}

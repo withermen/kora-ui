@@ -1,0 +1,563 @@
+// Optional 64-bit Linux GTK3 port. Works with the selected GDK display.
+// Loaded only by explicit import, no generated bind step at application build.
+import window
+type F_init_check=fn(*u8,*u8) -> i32
+type F_window_new=fn(i32) -> *u8
+type F_window_set_title=fn(*u8,*u8)
+type F_window_set_default_size=fn(*u8,i32,i32)
+type F_window_set_decorated=fn(*u8,i32)
+type F_window_fullscreen=fn(*u8)
+type F_window_unfullscreen=fn(*u8)
+type F_window_set_resizable=fn(*u8,i32)
+type F_window_present=fn(*u8)
+type F_widget_queue_draw=fn(*u8)
+type F_widget_add_events=fn(*u8,i32)
+type F_widget_destroy=fn(*u8)
+type F_widget_show_all=fn(*u8)
+type F_widget_get_scale_factor=fn(*u8) -> i32
+type F_widget_get_allocated_width=fn(*u8) -> i32
+type F_widget_get_allocated_height=fn(*u8) -> i32
+type F_widget_get_accessible=fn(*u8) -> *u8
+type F_widget_get_display=fn(*u8) -> *u8
+type F_widget_get_window=fn(*u8) -> *u8
+type F_main=fn()
+type F_main_quit=fn()
+type F_clipboard_get=fn(*u8) -> *u8
+type F_clipboard_set_text=fn(*u8,*u8,i32)
+type F_clipboard_wait_for_text=fn(*u8) -> *u8
+type F_file_chooser_native_new=fn(*u8,*u8,i32,*u8,*u8) -> *u8
+type F_file_chooser_get_filename=fn(*u8) -> *u8
+type F_native_dialog_run=fn(*u8) -> i32
+type F_status_icon_new_from_icon_name=fn(*u8) -> *u8
+type F_status_icon_set_tooltip_text=fn(*u8,*u8)
+type F_status_icon_set_visible=fn(*u8,i32)
+type F_drag_dest_set=fn(*u8,i32,*u8,i32,i32)
+type F_drag_dest_add_uri_targets=fn(*u8)
+type F_selection_data_get_uris=fn(*u8) -> **u8
+type F_drag_finish=fn(*u8,i32,i32,i32)
+type F_gdk_display_get_n_monitors=fn(*u8) -> i32
+type F_gdk_display_get_monitor_at_window=fn(*u8,*u8) -> *u8
+type F_gdk_monitor_get_geometry=fn(*u8,*i32)
+type F_gdk_event_get_event_type=fn(*u8) -> i32
+type F_gdk_event_get_coords=fn(*u8,*f64,*f64) -> i32
+type F_gdk_event_get_keyval=fn(*u8,*i32) -> i32
+type F_gdk_event_get_state=fn(*u8,*i32) -> i32
+type F_gdk_keyval_to_unicode=fn(i32) -> i32
+type F_gdk_atom_intern_static_string=fn(*u8) -> *u8
+type F_atk_object_set_name=fn(*u8,*u8)
+type F_g_signal_connect_data=fn(*u8,*u8,*u8,*u8,*u8,i32) -> u64
+type F_g_free=fn(*u8)
+type F_g_strfreev=fn(**u8)
+type F_g_object_unref=fn(*u8)
+type F_g_timeout_add=fn(i32,*u8,*u8) -> i32
+type F_g_thread_new=fn(*u8,*u8,*u8) -> *u8
+type F_g_thread_join=fn(*u8) -> *u8
+type F_g_filename_from_uri=fn(*u8,*u8,*u8) -> *u8
+type F_cairo_image_surface_create_for_data=fn(*u8,i32,i32,i32,i32) -> *u8
+type F_cairo_set_source_surface=fn(*u8,*u8,f64,f64)
+type F_cairo_paint=fn(*u8)
+type F_cairo_surface_destroy=fn(*u8)
+type F_cairo_create=fn(*u8) -> *u8
+type F_cairo_destroy=fn(*u8)
+type F_cairo_set_source_rgb=fn(*u8,f64,f64,f64)
+type F_cairo_move_to=fn(*u8,f64,f64)
+type F_pango_cairo_create_layout=fn(*u8) -> *u8
+type F_pango_layout_set_text=fn(*u8,*u8,i32)
+type F_pango_font_description_from_string=fn(*u8) -> *u8
+type F_pango_layout_set_font_description=fn(*u8,*u8)
+type F_pango_font_description_free=fn(*u8)
+type F_pango_cairo_show_layout=fn(*u8,*u8)
+type F_FcConfigAppFontAddFile=fn(*u8,*u8) -> i32
+struct NativeCalls {
+    init_check:F_init_check
+    window_new:F_window_new
+    window_set_title:F_window_set_title
+    window_set_default_size:F_window_set_default_size
+    window_set_decorated:F_window_set_decorated
+    window_fullscreen:F_window_fullscreen
+    window_unfullscreen:F_window_unfullscreen
+    window_set_resizable:F_window_set_resizable
+    window_present:F_window_present
+    widget_queue_draw:F_widget_queue_draw
+    widget_add_events:F_widget_add_events
+    widget_destroy:F_widget_destroy
+    widget_show_all:F_widget_show_all
+    widget_get_scale_factor:F_widget_get_scale_factor
+    widget_get_allocated_width:F_widget_get_allocated_width
+    widget_get_allocated_height:F_widget_get_allocated_height
+    widget_get_accessible:F_widget_get_accessible
+    widget_get_display:F_widget_get_display
+    widget_get_window:F_widget_get_window
+    main:F_main
+    main_quit:F_main_quit
+    clipboard_get:F_clipboard_get
+    clipboard_set_text:F_clipboard_set_text
+    clipboard_wait_for_text:F_clipboard_wait_for_text
+    file_chooser_native_new:F_file_chooser_native_new
+    file_chooser_get_filename:F_file_chooser_get_filename
+    native_dialog_run:F_native_dialog_run
+    status_icon_new_from_icon_name:F_status_icon_new_from_icon_name
+    status_icon_set_tooltip_text:F_status_icon_set_tooltip_text
+    status_icon_set_visible:F_status_icon_set_visible
+    drag_dest_set:F_drag_dest_set
+    drag_dest_add_uri_targets:F_drag_dest_add_uri_targets
+    selection_data_get_uris:F_selection_data_get_uris
+    drag_finish:F_drag_finish
+    gdk_display_get_n_monitors:F_gdk_display_get_n_monitors
+    gdk_display_get_monitor_at_window:F_gdk_display_get_monitor_at_window
+    gdk_monitor_get_geometry:F_gdk_monitor_get_geometry
+    gdk_event_get_event_type:F_gdk_event_get_event_type
+    gdk_event_get_coords:F_gdk_event_get_coords
+    gdk_event_get_keyval:F_gdk_event_get_keyval
+    gdk_event_get_state:F_gdk_event_get_state
+    gdk_keyval_to_unicode:F_gdk_keyval_to_unicode
+    gdk_atom_intern_static_string:F_gdk_atom_intern_static_string
+    atk_object_set_name:F_atk_object_set_name
+    g_signal_connect_data:F_g_signal_connect_data
+    g_free:F_g_free
+    g_strfreev:F_g_strfreev
+    g_object_unref:F_g_object_unref
+    g_timeout_add:F_g_timeout_add
+    g_thread_new:F_g_thread_new
+    g_thread_join:F_g_thread_join
+    g_filename_from_uri:F_g_filename_from_uri
+    cairo_image_surface_create_for_data:F_cairo_image_surface_create_for_data
+    cairo_set_source_surface:F_cairo_set_source_surface
+    cairo_paint:F_cairo_paint
+    cairo_surface_destroy:F_cairo_surface_destroy
+    cairo_create:F_cairo_create
+    cairo_destroy:F_cairo_destroy
+    cairo_set_source_rgb:F_cairo_set_source_rgb
+    cairo_move_to:F_cairo_move_to
+    pango_cairo_create_layout:F_pango_cairo_create_layout
+    pango_layout_set_text:F_pango_layout_set_text
+    pango_font_description_from_string:F_pango_font_description_from_string
+    pango_layout_set_font_description:F_pango_layout_set_font_description
+    pango_font_description_free:F_pango_font_description_free
+    pango_cairo_show_layout:F_pango_cairo_show_layout
+    FcConfigAppFontAddFile:F_FcConfigAppFontAddFile
+    live:i64
+}
+fn native_bind(a:*NativeCalls,lib:*u8) -> bool {
+    let sym_init_check=dlsym(lib,"gtk_init_check")
+    if sym_init_check==null { return false }
+    a.init_check=sym_init_check as F_init_check
+    let sym_window_new=dlsym(lib,"gtk_window_new")
+    if sym_window_new==null { return false }
+    a.window_new=sym_window_new as F_window_new
+    let sym_window_set_title=dlsym(lib,"gtk_window_set_title")
+    if sym_window_set_title==null { return false }
+    a.window_set_title=sym_window_set_title as F_window_set_title
+    let sym_window_set_default_size=dlsym(lib,"gtk_window_set_default_size")
+    if sym_window_set_default_size==null { return false }
+    a.window_set_default_size=sym_window_set_default_size as F_window_set_default_size
+    let sym_window_set_decorated=dlsym(lib,"gtk_window_set_decorated")
+    if sym_window_set_decorated==null { return false }
+    a.window_set_decorated=sym_window_set_decorated as F_window_set_decorated
+    let sym_window_fullscreen=dlsym(lib,"gtk_window_fullscreen")
+    if sym_window_fullscreen==null { return false }
+    a.window_fullscreen=sym_window_fullscreen as F_window_fullscreen
+    let sym_window_unfullscreen=dlsym(lib,"gtk_window_unfullscreen")
+    if sym_window_unfullscreen==null { return false }
+    a.window_unfullscreen=sym_window_unfullscreen as F_window_unfullscreen
+    let sym_window_set_resizable=dlsym(lib,"gtk_window_set_resizable")
+    if sym_window_set_resizable==null { return false }
+    a.window_set_resizable=sym_window_set_resizable as F_window_set_resizable
+    let sym_window_present=dlsym(lib,"gtk_window_present")
+    if sym_window_present==null { return false }
+    a.window_present=sym_window_present as F_window_present
+    let sym_widget_queue_draw=dlsym(lib,"gtk_widget_queue_draw")
+    if sym_widget_queue_draw==null { return false }
+    a.widget_queue_draw=sym_widget_queue_draw as F_widget_queue_draw
+    let sym_widget_add_events=dlsym(lib,"gtk_widget_add_events")
+    if sym_widget_add_events==null { return false }
+    a.widget_add_events=sym_widget_add_events as F_widget_add_events
+    let sym_widget_destroy=dlsym(lib,"gtk_widget_destroy")
+    if sym_widget_destroy==null { return false }
+    a.widget_destroy=sym_widget_destroy as F_widget_destroy
+    let sym_widget_show_all=dlsym(lib,"gtk_widget_show_all")
+    if sym_widget_show_all==null { return false }
+    a.widget_show_all=sym_widget_show_all as F_widget_show_all
+    let sym_widget_get_scale_factor=dlsym(lib,"gtk_widget_get_scale_factor")
+    if sym_widget_get_scale_factor==null { return false }
+    a.widget_get_scale_factor=sym_widget_get_scale_factor as F_widget_get_scale_factor
+    let sym_widget_get_allocated_width=dlsym(lib,"gtk_widget_get_allocated_width")
+    if sym_widget_get_allocated_width==null { return false }
+    a.widget_get_allocated_width=sym_widget_get_allocated_width as F_widget_get_allocated_width
+    let sym_widget_get_allocated_height=dlsym(lib,"gtk_widget_get_allocated_height")
+    if sym_widget_get_allocated_height==null { return false }
+    a.widget_get_allocated_height=sym_widget_get_allocated_height as F_widget_get_allocated_height
+    let sym_widget_get_accessible=dlsym(lib,"gtk_widget_get_accessible")
+    if sym_widget_get_accessible==null { return false }
+    a.widget_get_accessible=sym_widget_get_accessible as F_widget_get_accessible
+    let sym_widget_get_display=dlsym(lib,"gtk_widget_get_display")
+    if sym_widget_get_display==null { return false }
+    a.widget_get_display=sym_widget_get_display as F_widget_get_display
+    let sym_widget_get_window=dlsym(lib,"gtk_widget_get_window")
+    if sym_widget_get_window==null { return false }
+    a.widget_get_window=sym_widget_get_window as F_widget_get_window
+    let sym_main=dlsym(lib,"gtk_main")
+    if sym_main==null { return false }
+    a.main=sym_main as F_main
+    let sym_main_quit=dlsym(lib,"gtk_main_quit")
+    if sym_main_quit==null { return false }
+    a.main_quit=sym_main_quit as F_main_quit
+    let sym_clipboard_get=dlsym(lib,"gtk_clipboard_get")
+    if sym_clipboard_get==null { return false }
+    a.clipboard_get=sym_clipboard_get as F_clipboard_get
+    let sym_clipboard_set_text=dlsym(lib,"gtk_clipboard_set_text")
+    if sym_clipboard_set_text==null { return false }
+    a.clipboard_set_text=sym_clipboard_set_text as F_clipboard_set_text
+    let sym_clipboard_wait_for_text=dlsym(lib,"gtk_clipboard_wait_for_text")
+    if sym_clipboard_wait_for_text==null { return false }
+    a.clipboard_wait_for_text=sym_clipboard_wait_for_text as F_clipboard_wait_for_text
+    let sym_file_chooser_native_new=dlsym(lib,"gtk_file_chooser_native_new")
+    if sym_file_chooser_native_new==null { return false }
+    a.file_chooser_native_new=sym_file_chooser_native_new as F_file_chooser_native_new
+    let sym_file_chooser_get_filename=dlsym(lib,"gtk_file_chooser_get_filename")
+    if sym_file_chooser_get_filename==null { return false }
+    a.file_chooser_get_filename=sym_file_chooser_get_filename as F_file_chooser_get_filename
+    let sym_native_dialog_run=dlsym(lib,"gtk_native_dialog_run")
+    if sym_native_dialog_run==null { return false }
+    a.native_dialog_run=sym_native_dialog_run as F_native_dialog_run
+    let sym_status_icon_new_from_icon_name=dlsym(lib,"gtk_status_icon_new_from_icon_name")
+    if sym_status_icon_new_from_icon_name==null { return false }
+    a.status_icon_new_from_icon_name=sym_status_icon_new_from_icon_name as F_status_icon_new_from_icon_name
+    let sym_status_icon_set_tooltip_text=dlsym(lib,"gtk_status_icon_set_tooltip_text")
+    if sym_status_icon_set_tooltip_text==null { return false }
+    a.status_icon_set_tooltip_text=sym_status_icon_set_tooltip_text as F_status_icon_set_tooltip_text
+    let sym_status_icon_set_visible=dlsym(lib,"gtk_status_icon_set_visible")
+    if sym_status_icon_set_visible==null { return false }
+    a.status_icon_set_visible=sym_status_icon_set_visible as F_status_icon_set_visible
+    let sym_drag_dest_set=dlsym(lib,"gtk_drag_dest_set")
+    if sym_drag_dest_set==null { return false }
+    a.drag_dest_set=sym_drag_dest_set as F_drag_dest_set
+    let sym_drag_dest_add_uri_targets=dlsym(lib,"gtk_drag_dest_add_uri_targets")
+    if sym_drag_dest_add_uri_targets==null { return false }
+    a.drag_dest_add_uri_targets=sym_drag_dest_add_uri_targets as F_drag_dest_add_uri_targets
+    let sym_selection_data_get_uris=dlsym(lib,"gtk_selection_data_get_uris")
+    if sym_selection_data_get_uris==null { return false }
+    a.selection_data_get_uris=sym_selection_data_get_uris as F_selection_data_get_uris
+    let sym_drag_finish=dlsym(lib,"gtk_drag_finish")
+    if sym_drag_finish==null { return false }
+    a.drag_finish=sym_drag_finish as F_drag_finish
+    let sym_gdk_display_get_n_monitors=dlsym(lib,"gdk_display_get_n_monitors")
+    if sym_gdk_display_get_n_monitors==null { return false }
+    a.gdk_display_get_n_monitors=sym_gdk_display_get_n_monitors as F_gdk_display_get_n_monitors
+    let sym_gdk_display_get_monitor_at_window=dlsym(lib,"gdk_display_get_monitor_at_window")
+    if sym_gdk_display_get_monitor_at_window==null { return false }
+    a.gdk_display_get_monitor_at_window=sym_gdk_display_get_monitor_at_window as F_gdk_display_get_monitor_at_window
+    let sym_gdk_monitor_get_geometry=dlsym(lib,"gdk_monitor_get_geometry")
+    if sym_gdk_monitor_get_geometry==null { return false }
+    a.gdk_monitor_get_geometry=sym_gdk_monitor_get_geometry as F_gdk_monitor_get_geometry
+    let sym_gdk_event_get_event_type=dlsym(lib,"gdk_event_get_event_type")
+    if sym_gdk_event_get_event_type==null { return false }
+    a.gdk_event_get_event_type=sym_gdk_event_get_event_type as F_gdk_event_get_event_type
+    let sym_gdk_event_get_coords=dlsym(lib,"gdk_event_get_coords")
+    if sym_gdk_event_get_coords==null { return false }
+    a.gdk_event_get_coords=sym_gdk_event_get_coords as F_gdk_event_get_coords
+    let sym_gdk_event_get_keyval=dlsym(lib,"gdk_event_get_keyval")
+    if sym_gdk_event_get_keyval==null { return false }
+    a.gdk_event_get_keyval=sym_gdk_event_get_keyval as F_gdk_event_get_keyval
+    let sym_gdk_event_get_state=dlsym(lib,"gdk_event_get_state")
+    if sym_gdk_event_get_state==null { return false }
+    a.gdk_event_get_state=sym_gdk_event_get_state as F_gdk_event_get_state
+    let sym_gdk_keyval_to_unicode=dlsym(lib,"gdk_keyval_to_unicode")
+    if sym_gdk_keyval_to_unicode==null { return false }
+    a.gdk_keyval_to_unicode=sym_gdk_keyval_to_unicode as F_gdk_keyval_to_unicode
+    let sym_gdk_atom_intern_static_string=dlsym(lib,"gdk_atom_intern_static_string")
+    if sym_gdk_atom_intern_static_string==null { return false }
+    a.gdk_atom_intern_static_string=sym_gdk_atom_intern_static_string as F_gdk_atom_intern_static_string
+    let sym_atk_object_set_name=dlsym(lib,"atk_object_set_name")
+    if sym_atk_object_set_name==null { return false }
+    a.atk_object_set_name=sym_atk_object_set_name as F_atk_object_set_name
+    let sym_g_signal_connect_data=dlsym(lib,"g_signal_connect_data")
+    if sym_g_signal_connect_data==null { return false }
+    a.g_signal_connect_data=sym_g_signal_connect_data as F_g_signal_connect_data
+    let sym_g_free=dlsym(lib,"g_free")
+    if sym_g_free==null { return false }
+    a.g_free=sym_g_free as F_g_free
+    let sym_g_strfreev=dlsym(lib,"g_strfreev")
+    if sym_g_strfreev==null { return false }
+    a.g_strfreev=sym_g_strfreev as F_g_strfreev
+    let sym_g_object_unref=dlsym(lib,"g_object_unref")
+    if sym_g_object_unref==null { return false }
+    a.g_object_unref=sym_g_object_unref as F_g_object_unref
+    let sym_g_timeout_add=dlsym(lib,"g_timeout_add")
+    if sym_g_timeout_add==null { return false }
+    a.g_timeout_add=sym_g_timeout_add as F_g_timeout_add
+    let sym_g_thread_new=dlsym(lib,"g_thread_new")
+    if sym_g_thread_new==null { return false }
+    a.g_thread_new=sym_g_thread_new as F_g_thread_new
+    let sym_g_thread_join=dlsym(lib,"g_thread_join")
+    if sym_g_thread_join==null { return false }
+    a.g_thread_join=sym_g_thread_join as F_g_thread_join
+    let sym_g_filename_from_uri=dlsym(lib,"g_filename_from_uri")
+    if sym_g_filename_from_uri==null { return false }
+    a.g_filename_from_uri=sym_g_filename_from_uri as F_g_filename_from_uri
+    let sym_cairo_image_surface_create_for_data=dlsym(lib,"cairo_image_surface_create_for_data")
+    if sym_cairo_image_surface_create_for_data==null { return false }
+    a.cairo_image_surface_create_for_data=sym_cairo_image_surface_create_for_data as F_cairo_image_surface_create_for_data
+    let sym_cairo_set_source_surface=dlsym(lib,"cairo_set_source_surface")
+    if sym_cairo_set_source_surface==null { return false }
+    a.cairo_set_source_surface=sym_cairo_set_source_surface as F_cairo_set_source_surface
+    let sym_cairo_paint=dlsym(lib,"cairo_paint")
+    if sym_cairo_paint==null { return false }
+    a.cairo_paint=sym_cairo_paint as F_cairo_paint
+    let sym_cairo_surface_destroy=dlsym(lib,"cairo_surface_destroy")
+    if sym_cairo_surface_destroy==null { return false }
+    a.cairo_surface_destroy=sym_cairo_surface_destroy as F_cairo_surface_destroy
+    let sym_cairo_create=dlsym(lib,"cairo_create")
+    if sym_cairo_create==null { return false }
+    a.cairo_create=sym_cairo_create as F_cairo_create
+    let sym_cairo_destroy=dlsym(lib,"cairo_destroy")
+    if sym_cairo_destroy==null { return false }
+    a.cairo_destroy=sym_cairo_destroy as F_cairo_destroy
+    let sym_cairo_set_source_rgb=dlsym(lib,"cairo_set_source_rgb")
+    if sym_cairo_set_source_rgb==null { return false }
+    a.cairo_set_source_rgb=sym_cairo_set_source_rgb as F_cairo_set_source_rgb
+    let sym_cairo_move_to=dlsym(lib,"cairo_move_to")
+    if sym_cairo_move_to==null { return false }
+    a.cairo_move_to=sym_cairo_move_to as F_cairo_move_to
+    let sym_pango_cairo_create_layout=dlsym(lib,"pango_cairo_create_layout")
+    if sym_pango_cairo_create_layout==null { return false }
+    a.pango_cairo_create_layout=sym_pango_cairo_create_layout as F_pango_cairo_create_layout
+    let sym_pango_layout_set_text=dlsym(lib,"pango_layout_set_text")
+    if sym_pango_layout_set_text==null { return false }
+    a.pango_layout_set_text=sym_pango_layout_set_text as F_pango_layout_set_text
+    let sym_pango_font_description_from_string=dlsym(lib,"pango_font_description_from_string")
+    if sym_pango_font_description_from_string==null { return false }
+    a.pango_font_description_from_string=sym_pango_font_description_from_string as F_pango_font_description_from_string
+    let sym_pango_layout_set_font_description=dlsym(lib,"pango_layout_set_font_description")
+    if sym_pango_layout_set_font_description==null { return false }
+    a.pango_layout_set_font_description=sym_pango_layout_set_font_description as F_pango_layout_set_font_description
+    let sym_pango_font_description_free=dlsym(lib,"pango_font_description_free")
+    if sym_pango_font_description_free==null { return false }
+    a.pango_font_description_free=sym_pango_font_description_free as F_pango_font_description_free
+    let sym_pango_cairo_show_layout=dlsym(lib,"pango_cairo_show_layout")
+    if sym_pango_cairo_show_layout==null { return false }
+    a.pango_cairo_show_layout=sym_pango_cairo_show_layout as F_pango_cairo_show_layout
+    let sym_FcConfigAppFontAddFile=dlsym(lib,"FcConfigAppFontAddFile")
+    if sym_FcConfigAppFontAddFile==null { return false }
+    a.FcConfigAppFontAddFile=sym_FcConfigAppFontAddFile as F_FcConfigAppFontAddFile
+    return true
+}
+pub type KNativeDraw=fn(*u8,*KUi)
+pub type KWorker=fn(*u8) -> *u8
+pub struct KNative {
+    pub ctx:*u8
+    pub title:*u8
+    pub width:i64
+    pub height:i64
+    pub framed:bool
+    pub fullscreen:bool
+    pub monitors:i64
+    pub bounds:[4]i32
+    pub scale:i64
+    pub mods:i32
+    pub dropped:*u8
+    pub tray:bool
+    pub draw:KNativeDraw
+    pub ui:KUi
+    screen:KSurface
+    api:*NativeCalls
+    win:*u8
+    icon:*u8
+    data:*u8
+    x:i64
+    y:i64
+    down:bool
+    key:i64
+}
+pub fn k_native(w:*KNative,title:*u8,width:i64,height:i64,ctx:*u8,draw:KNativeDraw) {
+    w.title=title; w.width=width; w.height=height; w.ctx=ctx; w.draw=draw
+    w.framed=true; w.fullscreen=false; w.tray=false; w.dropped=null
+    w.icon=null; w.win=null; w.data=null; w.api=null
+    w.x=0; w.y=0; w.down=false; w.key=0; w.mods=0
+    k_init(&w.ui)
+}
+pub fn k_fullscreen(w:*KNative,on:bool) {
+    w.fullscreen=on
+    if w.win==null { return }
+    let a=w.api
+    if on { a.window_fullscreen(w.win) } else { a.window_unfullscreen(w.win) }
+}
+pub fn k_host_copy(w:*KNative,text:*u8) {
+    let a=w.api
+    let clip=a.clipboard_get(a.gdk_atom_intern_static_string("CLIPBOARD"))
+    a.clipboard_set_text(clip,text,-1)
+}
+pub fn k_host_paste(w:*KNative) -> *u8 {
+    let a=w.api
+    return a.clipboard_wait_for_text(a.clipboard_get(a.gdk_atom_intern_static_string("CLIPBOARD")))
+}
+pub fn k_host_free(w:*KNative,p:*u8) { let a=w.api; a.g_free(p) }
+pub fn k_pick(w:*KNative) -> *u8 {
+    let a=w.api
+    let dialog=a.file_chooser_native_new("Open",w.win,0,"Open","Cancel")
+    mut path:*u8=null
+    if a.native_dialog_run(dialog)== -3 { path=a.file_chooser_get_filename(dialog) }
+    a.g_object_unref(dialog)
+    return path
+}
+pub fn k_work(w:*KNative,worker:KWorker,data:*u8) -> *u8 {
+    let a=w.api
+    return a.g_thread_new("Kora",worker as *u8,data)
+}
+pub fn k_join(w:*KNative,job:*u8) -> *u8 { let a=w.api; return a.g_thread_join(job) }
+pub fn k_load_font(w:*KNative,path:*u8) -> bool {
+    let a=w.api
+    return a.FcConfigAppFontAddFile(null,path)!=0
+}
+pub fn k_shaped(w:*KNative,x:i64,y:i64,text:*u8,font:*u8,rgb:i64) {
+    let a=w.api; let s=&w.screen
+    let image=a.cairo_image_surface_create_for_data(w.data,1,s.width as i32,s.height as i32,(s.stride*4) as i32)
+    let cr=a.cairo_create(image)
+    let layout=a.pango_cairo_create_layout(cr)
+    let desc=a.pango_font_description_from_string(font)
+    a.pango_layout_set_text(layout,text,-1)
+    a.pango_layout_set_font_description(layout,desc)
+    a.cairo_set_source_rgb(cr,(((rgb>>16)&255) as f64)/255.0,(((rgb>>8)&255) as f64)/255.0,((rgb&255) as f64)/255.0)
+    a.cairo_move_to(cr,x as f64,y as f64)
+    a.pango_cairo_show_layout(cr,layout)
+    a.pango_font_description_free(desc); a.g_object_unref(layout)
+    a.cairo_destroy(cr); a.cairo_surface_destroy(image)
+}
+fn native_render(w:*KNative) {
+    let a=w.api
+    let width=a.widget_get_allocated_width(w.win) as i64
+    let height=a.widget_get_allocated_height(w.win) as i64
+    if width<1 or height<1 or width>8192 or height>8192 { return }
+    if w.data==null or w.screen.width!=width or w.screen.height!=height {
+        let p=calloc((width*height) as u64,4)
+        if p==null { return }
+        free(w.data); w.data=p
+        k_surface(&w.screen,p as *u32,width*height,width,height,width)
+    }
+    w.scale=a.widget_get_scale_factor(w.win) as i64
+    let display=a.widget_get_display(w.win)
+    w.monitors=a.gdk_display_get_n_monitors(display) as i64
+    let m=a.gdk_display_get_monitor_at_window(display,a.widget_get_window(w.win))
+    if m!=null { a.gdk_monitor_get_geometry(m,&w.bounds[0]) }
+    k_begin(&w.ui,&w.screen,w.x,w.y,w.down,w.key)
+    w.draw(w.ctx,&w.ui)
+    k_end(&w.ui)
+    w.key=0
+}
+fn native_paint(win:*u8,cr:*u8,w:*KNative) -> i32 {
+    let a=w.api
+    if w.data==null or w.screen.width!=(a.widget_get_allocated_width(win) as i64) or w.screen.height!=(a.widget_get_allocated_height(win) as i64) { native_render(w) }
+    if w.data==null { return 0 }
+    let s=&w.screen
+    let image=a.cairo_image_surface_create_for_data(w.data,1,s.width as i32,s.height as i32,(s.stride*4) as i32)
+    a.cairo_set_source_surface(cr,image,0.0,0.0); a.cairo_paint(cr); a.cairo_surface_destroy(image)
+    return 1
+}
+fn native_input(win:*u8,event:*u8,w:*KNative) -> i32 {
+    let a=w.api; let kind=a.gdk_event_get_event_type(event)
+    if kind!=3 and kind!=4 and kind!=7 and kind!=8 { return 0 }
+    a.gdk_event_get_state(event,&w.mods)
+    if kind==8 {
+        mut sym:i32=0; a.gdk_event_get_keyval(event,&sym)
+        if sym==65307 { a.widget_destroy(win); return 1 }
+        let cp=a.gdk_keyval_to_unicode(sym) as i64
+        w.key=if cp>127 { cp+4096 } else { cp }
+        if sym==65361 { w.key=K_LEFT }
+        if sym==65363 { w.key=K_RIGHT }
+        if sym==65480 { k_fullscreen(w,not w.fullscreen) }
+    } else {
+        mut x:f64=0.0; mut y:f64=0.0
+        a.gdk_event_get_coords(event,&x,&y); w.x=x as i64; w.y=y as i64
+        if kind==4 { w.down=true }
+        if kind==7 { w.down=false }
+    }
+    native_render(w); a.widget_queue_draw(win)
+    return 1
+}
+fn native_close(win:*u8,w:*KNative) {
+    let a=w.api
+    w.win=null; a.live-=1
+    if a.live==0 { a.main_quit() }
+}
+fn native_raise(icon:*u8,w:*KNative) {
+    let a=w.api
+    if w.win!=null { a.window_present(w.win) }
+}
+fn native_drop(win:*u8,ctx:*u8,x:i32,y:i32,selection:*u8,info:i32,time:i32,w:*KNative) {
+    let a=w.api; let items=a.selection_data_get_uris(selection)
+    mut ok:i32=0
+    if items!=null {
+        if items[0]!=null {
+            w.dropped=a.g_filename_from_uri(items[0],null,null)
+            if w.dropped!=null {
+                ok=1; native_render(w); a.widget_queue_draw(win)
+                a.g_free(w.dropped); w.dropped=null
+            }
+        }
+        a.g_strfreev(items)
+    }
+    a.drag_finish(ctx,ok,0,time)
+}
+pub fn k_desktop(items:*KNative,count:i64) -> i64 {
+    if items==null or count<1 or count>64 { return 1 }
+    for i in 0..count {
+        let w=&items[i]
+        if w.width<1 or w.width>8192 or w.height<1 or w.height>8192 { return 1 }
+    }
+    let lib=dlopen("libgtk-3.so.0",2)
+    if lib==null { return 2 }
+    mut calls:NativeCalls; let a=&calls
+    if not native_bind(a,lib) { return 3 }
+    if a.init_check(null,null)==0 { return 4 }
+    a.live=count
+    for i in 0..count {
+        let w=&items[i]; w.api=a; w.win=a.window_new(0)
+        let win=w.win
+        a.window_set_title(win,w.title)
+        a.window_set_default_size(win,w.width as i32,w.height as i32)
+        a.window_set_decorated(win,if w.framed { 1 } else { 0 })
+        a.widget_add_events(win,7942)
+        a.atk_object_set_name(a.widget_get_accessible(win),w.title)
+        a.g_signal_connect_data(win,"draw",native_paint as *u8,w as *u8,null,0)
+        a.g_signal_connect_data(win,"event",native_input as *u8,w as *u8,null,0)
+        a.g_signal_connect_data(win,"destroy",native_close as *u8,w as *u8,null,0)
+        a.drag_dest_set(win,7,null,0,2); a.drag_dest_add_uri_targets(win)
+        a.g_signal_connect_data(win,"drag-data-received",native_drop as *u8,w as *u8,null,0)
+        if w.tray {
+            w.icon=a.status_icon_new_from_icon_name("applications-graphics")
+            a.status_icon_set_tooltip_text(w.icon,w.title)
+            a.g_signal_connect_data(w.icon,"activate",native_raise as *u8,w as *u8,null,0)
+        }
+        if w.fullscreen { k_fullscreen(w,true) }
+        a.widget_show_all(win)
+    }
+    a.main()
+    for i in 0..count {
+        let w=&items[i]
+        if w.icon!=null { a.status_icon_set_visible(w.icon,0); a.g_object_unref(w.icon); w.icon=null }
+        free(w.data); w.data=null; w.api=null
+    }
+    return 0
+}
+
+type NotifyInit=fn(*u8) -> i32
+type NotifyNew=fn(*u8,*u8,*u8) -> *u8
+type NotifyShow=fn(*u8,*u8) -> i32
+// Requires a running notification service. Retain the library for GTypes.
+pub fn k_notify(w:*KNative,title:*u8,message:*u8) -> bool {
+    let lib=dlopen("libnotify.so.4",4098)
+    if lib==null { return false }
+    let initPtr=dlsym(lib,"notify_init")
+    let newPtr=dlsym(lib,"notify_notification_new")
+    let showPtr=dlsym(lib,"notify_notification_show")
+    if initPtr==null or newPtr==null or showPtr==null { dlclose(lib); return false }
+    let init=initPtr as NotifyInit
+    let create=newPtr as NotifyNew
+    let show=showPtr as NotifyShow
+    if init(w.title)==0 { dlclose(lib); return false }
+    let item=create(title,message,null)
+    let ok=show(item,null)!=0
+    let a=w.api; a.g_object_unref(item)
+    dlclose(lib)
+    return ok
+}

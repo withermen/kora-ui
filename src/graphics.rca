@@ -1,6 +1,7 @@
 // Fixed-point perspective pipeline. XYZ in camera space, Z positive away.
 // Four visibility samples per pixel, one shaded value per covered primitive.
 import style
+import shading
 pub struct KPoint3 {
     pub x:i64
     pub y:i64
@@ -13,10 +14,13 @@ pub struct KMaterial {
     pub metal:i64
     pub rough:i64
     pub emission:i64
+    pub pbr:bool
+    pub program:*KProgram
+    pub normal:*KSurface
     pub texture:*KSurface
 }
 pub fn k_material(m:*KMaterial,rgb:i64) {
-    m.base=rgb; m.metal=0; m.rough=140; m.emission=0; m.texture=null
+    m.base=rgb; m.metal=0; m.rough=140; m.emission=0; m.pbr=false; m.texture=null; m.normal=null; m.program=null
 }
 // .kshader v1 material language: base #rrggbb; metal 0..255; rough ...; emit ...
 pub fn k_shader(m:*KMaterial,text:*u8) -> bool {
@@ -43,6 +47,7 @@ pub fn k_shader(m:*KMaterial,text:*u8) -> bool {
             }
             if k_eq(text,a,b,"metal") { out.metal=v }
             elif k_eq(text,a,b,"rough") { out.rough=v }
+            elif k_eq(text,a,b,"pbr") and v<=1 { out.pbr=v==1 }
             elif k_eq(text,a,b,"emit") { out.emission=v }
             else { return false }
         }
@@ -72,6 +77,13 @@ pub struct KPass {
     pub depth:*i32
     pub shadow:*i32
     pub triangles:i64
+    pub near:i64
+    pub far:i64
+    pub cull:bool
+    x0:i64
+    x1:i64
+    y0:i64
+    y1:i64
 }
 pub fn k_pass(g:*KPass,s:*KSurface,cmd:*KDraw,cap:i64,mem:*u32,words:i64,focal:i64) -> bool {
     if g==null or s==null or cmd==null or cap<1 or mem==null or focal<1 or focal>8192 { return false }
@@ -80,7 +92,8 @@ pub fn k_pass(g:*KPass,s:*KSurface,cmd:*KDraw,cap:i64,mem:*u32,words:i64,focal:i
     g.screen=s; g.commands=cmd; g.capacity=cap; g.used=0; g.focal=focal
     g.centerX=s.width/2; g.centerY=s.height/2
     g.samples=mem; g.depth=(&mem[4*n]) as *i32; g.shadow=(&mem[8*n]) as *i32
-    g.triangles=0
+    g.triangles=0; g.near=1; g.far=16384; g.cull=false
+    g.x0=0; g.y0=0; g.x1=s.width; g.y1=s.height
     for i in 0..65536 { g.shadow[i]= -100000 }
     for y in 0..s.height {
         for x in 0..s.width {
@@ -96,7 +109,7 @@ pub fn k_submit(g:*KPass,v:*KPoint3,n:i64,idx:*u32,len:i64,m:*KMaterial) -> bool
     for i in 0..len { if (idx[i] as i64)>=n { return false } }
     for i in 0..n {
         let a=&v[i]
-        if a.z<1 or a.z>16384 or a.x< -8192 or a.x>8192 or a.y< -8192 or a.y>8192 { return false }
+        if a.z< -16384 or a.z>16384 or a.x< -8192 or a.x>8192 or a.y< -8192 or a.y>8192 { return false }
         if a.u<0 or a.v<0 or a.u>1024 or a.v>1024 { return false }
     }
     let d=&g.commands[g.used]
@@ -113,6 +126,33 @@ fn root3(n:i64) -> i64 {
         a=b
     }
 }
+// One directional light. Fixed-point Cook-Torrance, GGX distribution,
+// Schlick-GGX masking and Schlick Fresnel, with display-range compression.
+pub fn k_pbr(m:*KMaterial,nl:i64,nv:i64,nh:i64,vh:i64) -> i64 {
+    let l=k_clamp(nl,0,256); let v=k_clamp(nv,1,256)
+    let h=k_clamp(nh,0,256); let edge=256-k_clamp(vh,0,256)
+    let metal=k_clamp(m.metal,0,255)
+    let rough=k_clamp(m.rough,16,255)
+    let a2=k_clamp(rough*rough*rough*rough/1048576,1,4096)
+    let denom=4096-(4096-a2)*h*h/65536
+    let dist=a2*4096*256/(denom*denom)
+    let k=(rough+256)*(rough+256)/2048
+    let maskL=l*65536/(l*(256-k)+k*256)
+    let maskV=v*65536/(v*(256-k)+k*256)
+    let reflect=k_mix(0x0A0A0A,m.base,metal)
+    let f=k_mix(reflect,0xFFFFFF,edge*edge*edge*edge*edge/4294967296)
+    mut rgb:i64=0
+    for i in 0..3 {
+        let albedo=(m.base>>(8*i))&255
+        let fresnel=(f>>(8*i))&255
+        let spec=dist*maskL*maskV*fresnel/(4*v*65536)
+        let diff=albedo*(256-fresnel)*(256-metal)*l/16777216
+        let radiance=albedo/7+diff+spec
+        let mapped=255*radiance/(radiance+148)
+        rgb=rgb|(mapped<<(8*i))
+    }
+    return k_mix(rgb,m.base,m.emission)
+}
 fn shade3(m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3) -> i64 {
     let x=b.x-a.x; let y=b.y-a.y; let z=b.z-a.z
     let u=c.x-a.x; let v=c.y-a.y; let w=c.z-a.z
@@ -121,6 +161,7 @@ fn shade3(m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3) -> i64 {
     let facing=if nz>0 { -1 } else { 1 }
     let diffuse=k_clamp((-nx*120-ny*193-nz*117)*facing/len,0,256)
     let halfDot=k_clamp((-nx*70-ny*113-nz*219)*facing/len,0,256)
+    if m.pbr { return k_pbr(m,diffuse,-nz*facing*256/len,halfDot,219) }
     let metal=k_clamp(m.metal,0,255)
     let rough=k_clamp(m.rough,0,255)
     // Schlick reflectance, Blinn lobe with roughness-dependent exponent.
@@ -158,14 +199,19 @@ fn raster3(g:*KPass,m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3,light:bool) {
     if p.x< -65536 or p.x>65536 or q.x< -65536 or q.x>65536 or r.x< -65536 or r.x>65536 { return }
     if p.y< -65536 or p.y>65536 or q.y< -65536 or q.y>65536 or r.y< -65536 or r.y>65536 { return }
     let area=(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x)
-    if area==0 { return }
+    if area==0 or (not light and g.cull and area<0) { return }
     let sign=if area<0 { -1 } else { 1 }; let total=sign*area
     let w=if light { 256 } else { g.screen.width }
     let h=if light { 256 } else { g.screen.height }
-    let left=k_clamp(r.x/4,0,k_clamp(q.x/4,0,k_clamp(p.x/4,0,w)))
-    let top=k_clamp(r.y/4,0,k_clamp(q.y/4,0,k_clamp(p.y/4,0,h)))
-    let right=k_clamp(r.x/4+1,k_clamp(q.x/4+1,k_clamp(p.x/4+1,0,w),w),w)
-    let bottom=k_clamp(r.y/4+1,k_clamp(q.y/4+1,k_clamp(p.y/4+1,0,h),h),h)
+    mut left:i64=k_clamp(r.x/4,0,k_clamp(q.x/4,0,k_clamp(p.x/4,0,w)))
+    mut top:i64=k_clamp(r.y/4,0,k_clamp(q.y/4,0,k_clamp(p.y/4,0,h)))
+    mut right:i64=k_clamp(r.x/4+1,k_clamp(q.x/4+1,k_clamp(p.x/4+1,0,w),w),w)
+    mut bottom:i64=k_clamp(r.y/4+1,k_clamp(q.y/4+1,k_clamp(p.y/4+1,0,h),h),h)
+    if not light {
+        left=k_clamp(left,g.x0,g.x1); right=k_clamp(right,g.x0,g.x1)
+        top=k_clamp(top,g.y0,g.y1); bottom=k_clamp(bottom,g.y0,g.y1)
+    }
+    if right<=left or bottom<=top { return }
     let ink=if light { 0 } else { shade3(m,a,b,c) }
     let n=if light { 1 } else { 4 }
     for y in top..bottom {
@@ -194,30 +240,95 @@ fn raster3(g:*KPass,m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3,light:bool) {
                         color=k_mix(color,0x281F47,96)
                     }
                     let tex=m.texture
-                    if tex!=null and tex.width>0 and tex.height>0 {
+                    if tex!=null or m.normal!=null {
                         let A=u*p.d/total; let B=v*q.d/total; let C=t*r.d/total
                         let tu=(a.u*A+b.u*B+c.u*C)/(A+B+C)
                         let tv=(a.v*A+b.v*B+c.v*C)/(A+B+C)
-                        color=multiply(color,tex.pixels[(tv*(tex.height-1)/1024)*tex.stride+tu*(tex.width-1)/1024] as i64)
+                        let nm=m.normal
+                        if nm!=null and nm.width>0 and nm.height>0 {
+                            // Camera-space normal map. Decode signed XYZ from RGB.
+                            let val=nm.pixels[(tv*(nm.height-1)/1024)*nm.stride+tu*(nm.width-1)/1024] as i64
+                            let dot=(((val>>16)&255)-128)*70+(((val>>8)&255)-128)*113+((val&255)-128)*219
+                            color=k_mix(0,color,k_clamp(110+dot/200,32,256))
+                        }
+                        if tex!=null and tex.width>0 and tex.height>0 {
+                            color=multiply(color,tex.pixels[(tv*(tex.height-1)/1024)*tex.stride+tu*(tex.width-1)/1024] as i64)
+                        }
                     }
+                    if m.program!=null { color=k_run_shader(m.program,color) }
                 }
                 g.samples[j]=color as u32; g.depth[j]=d as i32
             }
         }
     }
 }
-pub fn k_execute(g:*KPass,ao:bool,bloom:bool) {
-    let s=g.screen
-    for pass in 0..2 {
-        for i in 0..g.used {
-            let cmd=&g.commands[i]
-            let v=cmd.vertices; let ix=cmd.indices
-            for j in 0..cmd.length/3 {
-                raster3(g,&cmd.material,&v[ix[3*j] as i64],&v[ix[3*j+1] as i64],&v[ix[3*j+2] as i64],pass==0)
+fn distance3(g:*KPass,a:*KPoint3,plane:i64) -> i64 {
+    if plane==0 { return a.z-g.near }
+    if plane==1 { return g.far-a.z }
+    if plane==2 { return a.z*g.centerX+a.x*g.focal }
+    if plane==3 { return a.z*(g.screen.width-g.centerX)-a.x*g.focal }
+    if plane==4 { return a.z*g.centerY+a.y*g.focal }
+    return a.z*(g.screen.height-g.centerY)-a.y*g.focal
+}
+fn intersect3(out:*KPoint3,a:*KPoint3,b:*KPoint3,u:i64,v:i64) {
+    out.x=(u*b.x-v*a.x)/(u-v); out.y=(u*b.y-v*a.y)/(u-v)
+    out.z=(u*b.z-v*a.z)/(u-v)
+    out.u=(u*b.u-v*a.u)/(u-v); out.v=(u*b.v-v*a.v)/(u-v)
+}
+// Sutherland-Hodgman in camera space, interpolate UVs before dividing by Z.
+fn clipped3(g:*KPass,m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3) {
+    mut tmp:[24]KPoint3
+    mut src=&tmp[0]; mut dst=&tmp[12]
+    src[0]=*a; src[1]=*b; src[2]=*c
+    mut n:i64=3
+    for plane in 0..6 {
+        mut j:i64=0
+        mut prev=&src[n-1]; mut u=distance3(g,prev,plane)
+        for i in 0..n {
+            let curr=&src[i]; let v=distance3(g,curr,plane)
+            if j>10 { return }
+            if (u<0 and v>0) or (u>0 and v<0) {
+                intersect3(&dst[j],prev,curr,u,v); j+=1
             }
-            if pass==1 { g.triangles+=cmd.length/3 }
+            if v>=0 { dst[j]=*curr; j+=1 }
+            prev=curr; u=v
+        }
+        if j<3 { return }
+        let old=src; src=dst; dst=old; n=j
+    }
+    for i in 2..n { raster3(g,m,src,&src[i-1],&src[i],false) }
+}
+fn render_commands(g:*KPass,light:bool) {
+    for i in 0..g.used {
+        let cmd=&g.commands[i]
+        let v=cmd.vertices; let ix=cmd.indices
+        for j in 0..cmd.length/3 {
+            let a=&v[ix[3*j] as i64]; let b=&v[ix[3*j+1] as i64]; let c=&v[ix[3*j+2] as i64]
+            if light { raster3(g,&cmd.material,a,b,c,true) }
+            else { clipped3(g,&cmd.material,a,b,c) }
         }
     }
+}
+// One shadow pass, any number of disjoint tiles, barrier, then resolve.
+pub fn k_prepare(g:*KPass) {
+    g.near=k_clamp(g.near,1,16384); g.far=k_clamp(g.far,g.near,16384)
+    g.triangles=0
+    for i in 0..g.used { g.triangles+=g.commands[i].length/3 }
+    render_commands(g,true)
+}
+pub fn k_tile(g:*KPass,x:i64,y:i64,w:i64,h:i64) {
+    if w<1 or h<1 or x<0 or y<0 or x>=g.screen.width or y>=g.screen.height { return }
+    mut part:KPass; part=*g
+    part.x0=x; part.y0=y
+    part.x1=x+k_clamp(w,0,g.screen.width-x); part.y1=y+k_clamp(h,0,g.screen.height-y)
+    render_commands(&part,false)
+}
+pub fn k_execute(g:*KPass,ao:bool,bloom:bool) {
+    k_prepare(g); k_tile(g,0,0,g.screen.width,g.screen.height)
+    k_resolve(g,ao,bloom)
+}
+pub fn k_resolve(g:*KPass,ao:bool,bloom:bool) {
+    let s=g.screen
     let p=g.samples
     mut neighbors:[8]i64
     for i in 0..8 {

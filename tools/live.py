@@ -81,6 +81,28 @@ def run(stack,td):
     def crop(frame,x,y,w,h):
         return b''.join(frame[3*(1280*j+x):3*(1280*j+x+w)] for j in range(y,y+h))
     initial=capture(10,'first.ppm')
+    time.sleep(.55)
+    assert crop(capture(2),0,60,1280,42)!=crop(initial,0,60,1280,42),'wallpaper'
+    click(393,735)
+    menu=capture(9,'menu.ppm')
+    assert crop(menu,416,456,329,165)!=crop(initial,416,456,329,165)
+    click(837,490)
+    for ch in 'ls':key(ch,2)
+    shell=capture(2)
+    key('ret')
+    listed=capture(10,'shell.ppm')
+    assert crop(shell,835,300,300,30)!=crop(listed,835,300,300,30),'ls'
+    click(747,732)
+    calc=capture(2)
+    key('8');key('slash');key('2');key('ret')
+    result=capture(7)
+    assert crop(calc,855,248,75,31)!=crop(result,855,248,75,31),'calc'
+    click(818,732)
+    mon=capture(9,'monitor.ppm')
+    click(890,732)
+    assert crop(mon,850,256,290,188)!=crop(capture(9),850,256,290,188),'settings'
+    click(605,732)
+    click(974,317)
     click(658,592)
     blue=capture(6)
     assert crop(initial,120,222,540,285)!=crop(blue,120,222,540,285),'palette click'
@@ -91,9 +113,12 @@ def run(stack,td):
     click(1080,248)
     code=capture(8,'code.ppm')
     assert crop(code,836,305,180,130)!=crop(turned,836,305,180,130),'code tab'
+    key('f5',4)
+    assert crop(capture(3),837,338,200,85)!=crop(code,837,338,200,85),'fold'
+    key('f5',2)
     click(890,248)
     click(879,321)
-    for k in 'kora ui 0.6':
+    for k in 'kora ui 0.7':
         key({' ':'spc','.':'dot'}.get(k,k),2)
     key('ret',2)
     key('f4')
@@ -118,7 +143,7 @@ def run(stack,td):
     closed=capture(3)
     key('f2',4)
     restored=capture(3)
-    assert closed!=restored and restored==moved,'restore'
+    assert crop(closed,850,245,311,307)!=crop(restored,850,245,311,307) and crop(restored,850,245,311,307)==crop(moved,850,245,311,307),'restore'
     key('f3',7)
     warm=capture(3,'warm.ppm')
     assert warm!=restored,'theme'
@@ -133,11 +158,11 @@ def run(stack,td):
     move(731,656,3)
     key('f2',2)
     capture(12,'desktop.ppm')
-    print('PASS: palette, 3D rotation, text, drag, close, restore, theme',flush=True)
+    print('PASS: menu, shell, calculator, monitor, settings, file, fold, palette, 3D rotation, text, drag, close, restore, theme',flush=True)
     qmp('quit')
     p.wait(timeout=3)
     if frames:
-        enc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x800','-r','12','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-threads','4','-movflags','+faststart',str(build/'Kora-Ada.mp4')],stdin=subprocess.PIPE)
+        enc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x800','-r','12','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-threads','4','-movflags','+faststart',str(build/'Kora-Liman.mp4')],stdin=subprocess.PIPE)
         for buf,n in frames:
             for _ in range(n):enc.stdin.write(buf)
         enc.stdin.close()

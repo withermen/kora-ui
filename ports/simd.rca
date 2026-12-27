@@ -1,0 +1,9 @@
+import src.lib
+extern "C" fn kora_resolve_row(out:*u32,samples:*u32,count:i64)
+// Use instead of k_resolve(pass,false,false) after all tiles finish.
+pub fn k_simd(g:*KPass) {
+    let s=g.screen
+    for y in 0..s.height {
+        kora_resolve_row(&s.pixels[y*s.stride],&g.samples[4*y*s.width],s.width)
+    }
+}

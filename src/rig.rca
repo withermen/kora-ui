@@ -1,0 +1,17 @@
+import graphics
+// Affine 3x4 joint palette, row-major Q10 including translations.
+// Provide pre-composed world * inverse bind matrices.
+pub struct KJoint {
+    pub m:[12]i64
+}
+fn joint_coord(j:*KJoint,p:*KPoint3,i:i64) -> i64 {
+    return j.m[i]*p.x+j.m[i+1]*p.y+j.m[i+2]*p.z+j.m[i+3]
+}
+pub fn k_skin(dst:*KPoint3,src:*KPoint3,a:*KJoint,b:*KJoint,weight:i64) {
+    let w=k_clamp(weight,0,1024)
+    mut q:KPoint3
+    q.x=(joint_coord(a,src,0)*(1024-w)+joint_coord(b,src,0)*w)/1048576
+    q.y=(joint_coord(a,src,4)*(1024-w)+joint_coord(b,src,4)*w)/1048576
+    q.z=(joint_coord(a,src,8)*(1024-w)+joint_coord(b,src,8)*w)/1048576
+    q.u=src.u; q.v=src.v; *dst=q
+}

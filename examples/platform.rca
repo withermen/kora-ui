@@ -1,0 +1,21 @@
+// Host owns a persistent event packet and a BGRA backing store.
+// Packet [w,h,pointerX,pointerY,primaryDown,key,previousDown,toggle].
+import src.lib
+@export
+fn kora_desktop_frame(pixels:*u32,event:*i64) -> i64 {
+    let width=event[0]; let height=event[1]
+    if width<1 or width>8192 or height<1 or height>8192 { return 1 }
+    mut s:KSurface
+    if not k_surface(&s,pixels,width*height,width,height,width) { return 2 }
+    let x=event[2]-width/2; let y=event[3]-height/2
+    let hover=x>= -112 and x<112 and y>= -30 and y<30
+    if (event[4]!=0 and event[6]==0 and hover) or event[5]==32 { event[7]=1-event[7] }
+    event[6]=event[4]; event[5]=0
+    mut b:KBox; k_box(&b,0,0,width,height)
+    k_gradient(&s,&b,1,0x283950,0x0A1324)
+    k_center(&s,width/2,height/2-72,"Kora UI 0.7",K_MANROPE30,0xFFFFFF)
+    let c=if event[7]==1 { 0x9A87F6 } else { 0x72E9CD }
+    k_round(&s,width/2-112,height/2-30,224,60,18,if hover { k_mix(c,0xFFFFFF,45) } else { c })
+    k_center(&s,width/2,height/2+7,"Rengi değiştir",K_MANROPE18,0x132338)
+    return 0
+}

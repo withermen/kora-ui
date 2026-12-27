@@ -1,3 +1,43 @@
+# Beş not uygulamasının karşılaştırması
+
+27 Aralık 2026 tarihinde aynı Linux x86-64 ortamında 800 × 500 boyutlu bir not uygulamasını beş farklı araçla çalıştırdık. Her uygulamada ilk ısınma turunu dışarıda bıraktık. Tablo altı açılış ve 144 tuş örneğinin medyanlarını ve tuş gecikmesinin 95. yüzdelik değerini gösteriyor.
+
+| Uygulama | İlk gösterge (ms) | PSS (MiB) | Tuş (ms) | Tuş p95 (ms) | Boşta CPU (%) |
+|---|---:|---:|---:|---:|---:|
+| Kora UI 0.7.0 | 6,599 | 2,564 | 0,900 | 4,149 | 0,000 |
+| Electron 45.8.2 | 258,213 | 212,351 | 3,331 | 13,546 | 0,749 |
+| Qt Widgets 5.15.15 | 68,418 | 36,692 | 0,946 | 5,917 | 0,000 |
+| Flutter 3.50.4 | 234,862 | 192,466 | 23,630 | 40,587 | 0,000 |
+| Tauri 2.13.1 | 538,246 | 202,140 | 20,605 | 30,384 | 0,249 |
+
+Bu örnekte Kora'nın ilk gösterge süresi Electron'a göre %97,4, süreç ağacının PSS değeri %98,8 daha düşüktü. Kora ve Qt arasındaki küçük tuş gecikmesi farkı bu ölçümle güvenilir şekilde sıralanamaz. Sıfır görünen CPU değerleri ölçüm çözünürlüğünün altında kalabilir.
+
+Kora örneği X11'e yalnızca değişen bölgeleri gönderiyor. GTK hizmetleri ve 3B sahne devrede değil. Sonuçlar tüm masaüstü uygulamalarına, QEMU'ya veya fiziksel GPU performansına genellenemez.
+
+[Ham ölçümler](five.json) · [Ölçüm kodu](measure.py) · [Kora](note.rca) · [Electron](electron/index.html) · [Qt](qt.cpp) · [Flutter](flutter/lib/main.dart) · [Tauri](tauri)
+
+## Ölçüm yöntemi
+
+- Tüm pencereler 1500 × 960 çözünürlüklü 24 bit Xvfb ekranında TCP üzerinden çalıştı. Pencere yöneticisi yoktu. Fiziksel GPU olmadan Mesa yazılım yolu ve Electron için `--disable-gpu --disable-dev-shm-usage` seçildi. Flutter Impeller ve Tauri WebKitGTK kendi çalışma katmanlarını içerir. Kora OpenGL veya Vulkan kullanmadı.
+- Uygulamalar ayrı ayrı başlatıldı. Her turda sıra tersine çevrildi. İlk süre, süreç başlatma isteğinden (710, 52) koordinatındaki mor gösterge okunana kadar geçen zamandır. Soğuk disk başlangıcını veya tüm uygulamanın kullanıma hazır olmasını ölçmez.
+- XTest ile a'dan x'e kadar 24 tuş gönderildi. Uygulamalar metni güncelleyip gösterge rengini mor ve yeşil arasında değiştirdi. Her tuşun ardından renk değişimi beklendi. Okumalar arasında 0,5 ms bekleme ve X11 iletişim süresi var. Fiziksel ekran gecikmesi ölçülmedi.
+- Süreç ve yaşayan alt süreçlerin Linux `smaps_rollup` dosyalarındaki PSS değerleri toplandı. PSS paylaşılan sayfaları orantılı sayar. Xvfb, dış sistem hizmetleri ve GPU belleği hariçtir. Boşta CPU, iki saniye boyunca süreç ağacındaki kullanıcı ve çekirdek zamanının tek mantıksal işlemciye oranıdır.
+- Yazı tipleri ve çizim stratejileri değişir. Kora ve Qt yalnızca değişen alanları yeniler. Tauri, Electron'la aynı yerel HTML dosyasını çalıştırır. Flutter Dart AOT ve küçük bir GTK başlatıcısı kullanır. Bu çalıştırmada pub TLS hatası nedeniyle paketler SDK sürümlerine göre yerel yapılandırıldı ve SDK'nın AOT araçları doğrudan kullanıldı.
+- Kora not programının dosyası 812.216 bayttı. Paylaşılan sistem kütüphaneleri bu boyuta dahil değil. 3 ms açılış, 2 MiB PSS, 500 KiB dosya ve 0,5 ms tuş gecikmesi hedeflerine bu yapılandırmada ulaşılmadı.
+
+## Yeniden çalıştırma
+
+Roca, GCC, X11, Qt5Widgets, GTK 3, WebKitGTK 4.1 geliştirme paketleri, Rust/Cargo, Flutter Linux SDK, Electron, Xvfb, XTest, Python ve psutil kurulu olmalı. Depo kökünden çalıştırın.
+
+```sh
+sh bench/build-five.sh
+FIVE=1 BENCH_CPU=1 LIBGL_ALWAYS_SOFTWARE=1 ELECTRON=/path/to/electron xvfb-run -a -s '-screen 0 1500x960x24' python3 bench/measure.py
+```
+
+Sonuçlar `build/results.json` dosyasına yazılır. Standart xvfb-run yerel soket kullanabilir. Özellikle milisaniyenin altındaki farklar ortama bağlıdır.
+
+---
+
 # Kora UI 0.6.0 ve Electron 45.8.2 ölçümleri
 
 27 Aralık 2026 tarihinde Linux x86-64 üzerinde çalıştırıldı. [Notlar ham verileri](default.json) ve [Katalog ham verileri](catalog.json) uygulama başına altı tur ve 144 tuş gecikmesi içerir. Her iki deneyde de ilk ısınma turu dışarıda bırakıldı. İki uygulama aynı anda çalıştırılmadı. Sıra her turda değişti.

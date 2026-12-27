@@ -46,7 +46,7 @@ pub struct KClock {
     pub next:i64
 }
 pub fn k_clock(c:*KClock,hz:i64,us:i64) -> bool {
-    if hz!=60 and hz!=120 { return false }
+    if hz!=60 and hz!=120 and hz!=144 { return false }
     c.hz=hz; c.start=us; c.next=0
     return true
 }

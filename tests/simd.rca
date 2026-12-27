@@ -1,0 +1,17 @@
+import ports.simd
+fn main() -> i64 {
+    mut pixels:[500]u32; mut mem:[70000]u32
+    mut surface:KSurface; mut pass:KPass; mut cmd:KDraw
+    for width in 1..64 {
+        k_surface(&surface,&pixels[0],500,width,5,74)
+        if not k_pass(&pass,&surface,&cmd,1,&mem[0],70000,50) { return 1 }
+        for j in 0..20*width { mem[j]=(j*8782454393) as u32 }
+        k_simd(&pass)
+        for j in 0..5*width {
+            let a=k_mix(mem[4*j] as i64,mem[4*j+1] as i64,128)
+            let b=k_mix(mem[4*j+2] as i64,mem[4*j+3] as i64,128)
+            if pixels[(j/width)*74+j%width]!=((0xFF000000|k_mix(a,b,128)) as u32) { return 2 }
+        }
+    }
+    return 0
+}

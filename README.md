@@ -1,10 +1,10 @@
-# Kora UI 0.6.0
+# Kora UI 0.7.0
 
 Roca için arayüz ve 3B çizim kütüphanesi. Çekirdek kendisine verilen piksel tamponuna çizer. İşletim sistemi, libc, Vulkan, OpenGL, SDL2 veya tarayıcı motoru gerektirmez. Roca projenize kaynak paket olarak kurulur.
 
-![Kora Ada · QEMU'dan alınmış masaüstü karesi](docs/media/v6/desktop.png)
+![Kora Liman · QEMU'dan alınmış masaüstü karesi](docs/media/v7/desktop.png)
 
-[QEMU videosu](docs/media/v6/Kora-Ada.mp4) · [Kod editörü](docs/media/v6/code.png) · [DevTools](docs/media/v6/inspect.png) · [API rehberi](docs/API-0.6.md) · [Karşılaştırma](bench/README.md)
+[QEMU videosu](docs/media/v7/Kora-Liman.mp4) · [Kod editörü](docs/media/v7/code.png) · [Uygulamalar](docs/media/v7/menu.png) · [0.7 API ve platformlar](docs/API-0.7.md) · [Karşılaştırma](bench/README.md)
 
 ## Doğrudan roca build
 
@@ -32,7 +32,13 @@ nm -u memory.o
 
 Son komutun çıktısı boş olmalıdır. Ekran, girdi, saat ve önyükleme işlerini hedef platform sağlar. [Portlama rehberi](docs/PORTING.md) tampon biçimini ve adresleri açıklar.
 
-## Ada masaüstü
+## Liman masaüstü
+
+[Kaynak kodu](examples/desktop7.rca) · [Hazır QEMU görüntüsü](prebuilt/desktop.elf)
+
+Başlat menüsünde Ada 3D, editör, dosyalar, terminal, hesap makinesi, sistem göstergesi ve ayarlar var. Sol penceredeki modeli sürükleyerek döndürebilirsiniz. Sağ pencere seçilen aracı gösterir. Dosyalar bellekteki örnek belgelerdir. Terminalde `help`, `ls`, `cat`, `theme` ve `clear` çalışır. Hesap makinesi tamsayılarla işlem yapar.
+
+![Liman uygulama menüsü](docs/media/v7/menu.png)
 
 ```sh
 cd ../kora-ui
@@ -44,6 +50,7 @@ QEMU 10.0.13 üzerinde konuk işletim sistemi olmadan çalışır. 64 MiB, sanal
 | Girdi | İşlev |
 | --- | --- |
 | F1, F2, F3 | Ada, editör ve tema |
+| F5, F7 | Kaynak kodunda blok özeti ve duvar kâğıdı animasyonu |
 | F4 | US ve kısmi Türkçe Q harf eşlemeleri |
 | F12, F6 | DevTools panelini açıp kapatma ve vurgu rengini değiştirme |
 | Sürükleme | Pencereyi başlığından taşıma, adayı döndürme |
@@ -52,9 +59,15 @@ QEMU 10.0.13 üzerinde konuk işletim sistemi olmadan çalışır. 64 MiB, sanal
 | Notlar.md ve main.rca sekmeleri | Markdown ve kaynak kodu düzenleme |
 | Shift + ok, sol Ctrl + A/C/X/V/Z/Y | Seçim, yerel pano, 16 adım geri ve ileri alma |
 
-Düzenlemeler oturum belleğindedir. [Kayıt](docs/media/v6/Kora-Ada.mp4), QMP girişlerinden sonra QEMU'dan alınmış karelerin 12 fps hızında oynatımıdır. Canlı performans ölçümü değildir.
+Düzenlemeler oturum belleğindedir. [Kayıt](docs/media/v7/Kora-Liman.mp4), QMP girişlerinden sonra QEMU'dan alınmış karelerin 12 fps hızında oynatımıdır. Canlı performans ölçümü değildir.
 
 [3B çizim hattı](src/graphics.rca) perspektif, indisli geometri, komut tamponu, doku eşleme, dört örnekli MSAA, gölge haritası, basitleştirilmiş metalik malzemeler ve ekran uzayında ışık efektleri içerir. [Deniz feneri](examples/island.rca) 2.728 üçgenden oluşur. Roca ile yazılan [VirtIO-GPU sürücüsü](drivers/virtio.rca) görüntüyü aktarır. Üçgenler CPU üzerinde çizilir. Fiziksel GPU hızlandırması ve genel amaçlı bir shader derleyicisi mevcut değildir.
+
+[0.7 API rehberi](docs/API-0.7.md) altı düzlemde kırpma, arka yüz eleme, karolara bölme, GGX malzeme, normal haritası, iki eklemli harmanlama ve CPU üzerinde çalışan sınırlı KShader komutlarını açıklar. Çok çekirdekli çizim ve SIMD örnekleri isteğe bağlıdır.
+
+## Masaüstü bağlantıları
+
+[Linux örneği](examples/native.rca) için yukarıdaki kurulumda `direct.rca` yerine `native.rca` dosyasını seçin. GTK 3 bağdaştırıcısı sistem panosu, dosya seçimi, çoklu pencere, arka plan işi ve Pango ile metin şekillendirme sağlar. X11 üzerinde çalıştırıldı. Wayland yolu doğrulanmadı. Win32 örneği çapraz derlendi. Cocoa bağdaştırıcısı henüz taslak aşamasında. [Platform ve test kapsamı](docs/API-0.7.md).
 
 ## Workspace ve geliştirici araçları
 
@@ -64,34 +77,35 @@ Düzenlemeler oturum belleğindedir. [Kayıt](docs/media/v6/Kora-Ada.mp4), QMP g
 
 - **Yerleşim** · Grid, Flexbox satır kaydırma, değişkenler, genişlik sorguları, katman sırası, gradyanlar ve arka plan bulanıklığı.
 - **Bileşenler** · Ağaç görünümü, sekmeler, ayırıcılar, menü, modal, ipucu, sanal liste, veri tablosu, sinyaller ve bildirime dayalı görünüm ağacı.
-- **Metin** · Çok satırlı UTF-8 düzenleme, Markdown ve Roca için temel renklendirme, ayrı parça tablosu, çoklu konuma ekleme. 100 MiB belge testi depoda.
+- **Metin** · Çok satırlı UTF-8 düzenleme, Markdown ve Roca için temel renklendirme, ayrı parça tablosu, çoklu konuma ekleme. 1 GiB parça tablosu testi, sınırlı düzenli ifadeyle arama ve değiştirme, sözcük tamamlama.
 - **Varlıklar** · OBJ ve glTF için dönüştürücü, TTF ve OTF için geliştirme sırasında font paketleme, sınırlı emoji ve ikinci font desteği.
 - **Geliştirme** · İsteğe bağlı `kora dev` ile [durumu koruyan canlı yenileme](docs/media/Hot-Reload.mp4). FPS ve çizim süresi, açıkça bildirilen tamponların muhasebesi ve Linux için [süreç izleyicisi](tools/monitor.py).
 
-Desteklenen biçimler ve sınırlar [0.6 API rehberinde](docs/API-0.6.md) listelenir. Örneğin parça tablosu ayrı bir API'dir. QEMU editörü 4 KiB metin kullanır. 60/120 Hz zamanlayıcı seçenekleri ekran hızını garanti etmez.
+Desteklenen biçimler ve sınırlar [0.6 API rehberinde](docs/API-0.6.md) listelenir. Örneğin parça tablosu ayrı bir API'dir. QEMU editörü 4 KiB metin kullanır. 60/120/144 Hz zamanlayıcı seçenekleri ekran hızını garanti etmez.
 
-## Electron karşılaştırması
+## Electron, Qt, Flutter ve Tauri karşılaştırması
 
-27 Aralık 2026, Linux x86-64, Xvfb, Electron 45.8.2 varsayılan grafik ayarları. Medyanlar uygulama ve iş yükü başına altı açılış ve 144 tuş örneğine dayanır.
+27 Aralık 2026 tarihinde aynı Linux x86-64 ortamında 800 × 500 boyutlu bir not uygulamasını beş farklı araçla çalıştırdık. Her uygulamada ilk ısınma turunu dışarıda bıraktık. Tablo altı açılış ve 144 tuş örneğinin medyanlarını ve tuş gecikmesinin 95. yüzdelik değerini gösteriyor.
 
-| İş yükü | Kora UI 0.6.0 | Electron |
-| --- | ---: | ---: |
-| Notlar · ilk gösterge | 3,938 ms | 205,993 ms |
-| Notlar · toplam PSS | 2,441 MiB | 241,822 MiB |
-| Notlar · tuş tepkisi | 0,854 ms | 2,711 ms |
-| 100.000 kayıt · ilk gösterge | 4,244 ms | 211,906 ms |
-| 100.000 kayıt · toplam PSS | 3,887 MiB | 246,103 MiB |
-| 100.000 kayıt · tuş tepkisi | 0,974 ms | 3,955 ms |
+| Uygulama | İlk gösterge (ms) | PSS (MiB) | Tuş (ms) | Tuş p95 (ms) | Boşta CPU (%) |
+|---|---:|---:|---:|---:|---:|
+| Kora UI 0.7.0 | 6,599 | 2,564 | 0,900 | 4,149 | 0,000 |
+| Electron 45.8.2 | 258,213 | 212,351 | 3,331 | 13,546 | 0,749 |
+| Qt Widgets 5.15.15 | 68,418 | 36,692 | 0,946 | 5,917 | 0,000 |
+| Flutter 3.50.4 | 234,862 | 192,466 | 23,630 | 40,587 | 0,000 |
+| Tauri 2.13.1 | 538,246 | 202,140 | 20,605 | 30,384 | 0,249 |
 
-Kora bu örneklerde tek yerel süreç kullandı. Notlar yalnızca değişen alanları aktardı. Katalogda iki uygulama her tuşta 100.000 kaydı taradı ve ilk 12 sonucu gösterdi. Kora'nın katalogdaki süreç ağacı PSS değeri yaklaşık %98,4 daha düşüktü. Bu deneyler QEMU'yu, 3B performansı veya tam ölçekli masaüstü uygulamalarını ölçmez. Electron'un DOM, web API'leri ve süreç yalıtımı gibi özelliklerinin Kora'da birebir karşılığı yoktur.
+Bu örnekte Kora'nın ilk gösterge süresi Electron'a göre %97,4, süreç ağacının PSS değeri %98,8 daha düşüktü. Kora ve Qt arasındaki küçük tuş gecikmesi farkı bu ölçümle güvenilir şekilde sıralanamaz. Sıfır görünen CPU değerleri ölçüm çözünürlüğünün altında kalabilir.
 
-[Yöntem ve p95 değerleri](bench/README.md) · [Notlar verileri](bench/default.json) · [Katalog verileri](bench/catalog.json) · [Boşta çalışma](bench/idle.json)
+Kora örneği X11'e yalnızca değişen bölgeleri gönderiyor. GTK hizmetleri ve 3B sahne devrede değil. Sonuçlar tüm masaüstü uygulamalarına, QEMU'ya veya fiziksel GPU performansına genellenemez.
+
+[Yöntem ve tekrar çalıştırma](bench/README.md) · [Ham sonuçlar](bench/five.json)
 
 ## Doğrulama
 
 ```sh
-make test cross
-make direct-test board-test reload-test
+make test cross parallel-test simd-test
+make direct-test native-test board-test reload-test
 make live-test
 make capture
 make boot-test compare
@@ -99,4 +113,4 @@ make test-fonts TTF=/path/to/font.ttf OTF=/path/to/font.otf
 make benchmark bench-large idle-test
 ```
 
-GNU Make ve x86-64 binutils önyükleme için kullanılır. Grafik testleri Python 3, Xvfb, xauth, xwininfo, ImageMagick ve libXtst, kayıtlar FFmpeg, font testi Pillow ve fontTools ister. [Electron deneyleri](bench/README.md) ayrıca psutil ve Electron kullanır. Çapraz test Arctian x64/ARM64 ve Windows x64 nesnelerinde dış simge arar. ARM64 ve Windows üzerinde çalışma testi yapılmadı. [Yazı tipi lisansları](licenses) dağıtıma dahildir.
+GNU Make ve x86-64 binutils önyükleme için kullanılır. Grafik testleri Python 3, Xvfb, xauth, xwininfo, ImageMagick ve libXtst, kayıtlar FFmpeg, font testi Pillow ve fontTools ister. [Electron deneyleri](bench/README.md) ayrıca psutil ve Electron kullanır. Çapraz test Arctian x64/ARM64 ve Windows x64 nesnelerinde dış simge arar. ARM64 çekirdek ve NEON testleri qemu-aarch64 altında geçti. Windows üzerinde çalışma testi yapılmadı. [Yazı tipi lisansları](licenses) dağıtıma dahildir.

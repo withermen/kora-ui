@@ -1,0 +1,8 @@
+{
+  "productName": "KoraNoteBench",
+  "version": "0.7.0",
+  "identifier": "dev.koraui.notebench",
+  "build": {"frontendDist":"../electron"},
+  "app": {"windows":[{"title":"KoraNoteBench","x":0,"y":0,"width":800,"height":500,"decorations":false,"resizable":false}]},
+  "bundle": {"active":false,"icon":["icons/icon.png"]}
+}
