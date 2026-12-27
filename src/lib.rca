@@ -14,3 +14,4 @@ import views
 import inspect
 import kinetics
 import rig
+import studio3d

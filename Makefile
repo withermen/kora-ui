@@ -136,3 +136,43 @@ arm-test: | build
 	done
 native-test: native
 	xvfb-run -a python3 tests/native.py
+
+.PHONY: studio-test studio-video studio-app
+studio-test: | build
+	$(ROCA) build tests/lab.rca -o build/lab-tests
+	./build/lab-tests
+	$(ROCA) build ports/arctian_lab.rca --freestanding --target arctian-x64 -o build/arctian-lab.o
+	test -z "$$(nm -u build/arctian-lab.o)"
+	$(CC) -O2 tests/arctian_lab.c build/arctian-lab.o -o build/arctian-lab-test
+	./build/arctian-lab-test
+studio-video: | build
+	$(ROCA) build examples/lab_video.rca -o build/studio
+	./build/studio
+	ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s 1440x900 -r 30 -i build/studio.bgra -vcodec libx264 -threads 5 -pix_fmt yuv420p -preset fast -crf 16 -movflags +faststart build/Kora-UI-0.8-Studio.mp4
+studio-app: | build
+	$(ROCA) build examples/lab_app.rca -o build/kora-studio
+
+IVB_FLAGS = -std=gnu11 -O2 -ffreestanding -fno-stack-protector -mno-red-zone \
+	-fno-pic -fno-pie -fno-asynchronous-unwind-tables -Wall -Wextra -Werror
+.PHONY: arctian-core ivb-test
+arctian-core: | build
+	$(ROCA) build ports/arctian_lab.rca --freestanding --target arctian-x64 -o build/ivb-lab.o
+	$(CC) $(IVB_FLAGS) -c drivers/ivb/commands.c -o build/commands.o
+	$(CC) $(IVB_FLAGS) -c drivers/ivb/device.c -o build/device.o
+	$(LD) -r build/ivb-lab.o build/commands.o build/device.o -o build/kora-ivb.o
+	test -z "$$(nm -u build/kora-ivb.o)"
+ivb-test: arctian-core
+	$(CC) -O2 -no-pie -Wall -Wextra -Werror tests/ivb.c build/kora-ivb.o -o build/ivb-test
+	./build/ivb-test
+
+# Installs into a separate Arctian source tree. Never overwrites an existing port.
+.PHONY: arctian-install
+arctian-install: arctian-core
+	@test -n "$(ARCTIAN)" && test -f "$(ARCTIAN)/kernel_plus/init.c" || \
+		{ echo "Set ARCTIAN to an Arctian-OS source tree"; exit 1; }
+	test ! -e "$(ARCTIAN)/kernel_plus/kora"
+	git -C "$(ARCTIAN)" apply --check "$(CURDIR)/ports/arctian/Arctian.patch"
+	mkdir "$(ARCTIAN)/kernel_plus/kora"
+	cp ports/arctian_lab.h drivers/ivb/ivb.h ports/arctian/studio.c "$(ARCTIAN)/kernel_plus/kora/"
+	cp build/kora-ivb.o "$(ARCTIAN)/kernel_plus/kora/core.o"
+	git -C "$(ARCTIAN)" apply "$(CURDIR)/ports/arctian/Arctian.patch"

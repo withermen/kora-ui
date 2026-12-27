@@ -1,0 +1,93 @@
+// Parametric closed tubes. Positions are world units. Angles use 4096/turn.
+// Mesh and light texture are supplied by the caller and can be reused.
+import graphics
+pub struct KCurvePoint {
+    pub x:i64
+    pub y:i64
+    pub z:i64
+}
+fn magnitude(n:i64) -> i64 {
+    if n<2 { return n }
+    mut x=n
+    while true {
+        let q=(x+n/x)/2
+        if q>=x { return x }
+        x=q
+    }
+}
+// Construct a closed tube with camera-space normal UVs for matcap lookup.
+// Reject repeated tangents and paths with a vertical (Z-only) tangent.
+pub fn k_tube(path:*KCurvePoint,n:i64,sides:i64,radius:i64,turn:i64,pitch:i64,roll:i64,depth:i64,points:*KPoint3,cap:i64,indices:*u32,count:i64) -> bool {
+    if path==null or points==null or indices==null or n<3 or n>4096 or sides<3 or sides>128 { return false }
+    if cap<n*sides or count<n*sides*6 or radius<1 or radius>2048 or depth<1 or depth>16384 { return false }
+    for i in 0..n {
+        let p=&path[i]
+        if p.x< -4096 or p.x>4096 or p.y< -4096 or p.y>4096 or p.z< -4096 or p.z>4096 { return false }
+    }
+    let sy=k_sin(turn); let cy=k_sin(turn+1024)
+    let sx=k_sin(pitch); let cx=k_sin(pitch+1024)
+    let sz=k_sin(roll); let cz=k_sin(roll+1024)
+    for i in 0..n {
+        let prev=&path[(i+n-1)%n]; let next=&path[(i+1)%n]; let a=&path[i]
+        let dx=next.x-prev.x; let dy=next.y-prev.y; let dz=next.z-prev.z
+        let l=magnitude((dx*dx+dy*dy)*1048576)
+        let t=magnitude((dx*dx+dy*dy+dz*dz)*1048576)
+        if l==0 { return false }
+        let ax= -dy*1048576/l; let ay=dx*1048576/l
+        let bx= -dz*ay*1024/t; let by=dz*ax*1024/t; let bz=l*1024/t
+        for j in 0..sides {
+            let theta=j*4096/sides
+            let cs=k_sin(theta+1024); let sn=k_sin(theta)
+            let nx=(cs*ax+sn*bx)/1024; let ny=(cs*ay+sn*by)/1024; let nz=sn*bz/1024
+            let x=a.x*1024+nx*radius; let y=a.y*1024+ny*radius; let z=a.z*1024+nz*radius
+            let rx=(x*cy+z*sy)/1024; let rz=(z*cy-x*sy)/1024
+            let ry=(y*cx-rz*sx)/1024
+            let idx=i*sides+j; let p=&points[idx]
+            p.x=(rx*cz-ry*sz)/1048576; p.y=(rx*sz+ry*cz)/1048576
+            p.z=depth+(rz*cx+y*sx)/1048576
+            let tx=(nx*cy+nz*sy)/1024; let tz=(nz*cy-nx*sy)/1024
+            let ty=(ny*cx-tz*sx)/1024
+            p.u=k_clamp(512+(tx*cz-ty*sz)/2048,0,1024)
+            p.v=k_clamp(512+(tx*sz+ty*cz)/2048,0,1024)
+            let b=i*sides+(j+1)%sides
+            let c=((i+1)%n)*sides+j; let d=((i+1)%n)*sides+(j+1)%sides
+            indices[6*idx]=idx as u32; indices[6*idx+1]=b as u32; indices[6*idx+2]=c as u32
+            indices[6*idx+3]=c as u32; indices[6*idx+4]=b as u32; indices[6*idx+5]=d as u32
+        }
+    }
+    return true
+}
+fn softbox(x:i64,y:i64,rx:i64,ry:i64) -> i64 {
+    let v=k_clamp(256-x*x*256/(rx*rx)-y*y*256/(ry*ry),0,256)
+    return v*v/256
+}
+// Bake a view-space studio lighting lookup table. No external image assets.
+pub fn k_matcap(map:*KSurface,base:i64,polished:bool) {
+    for j in 0..map.height {
+        let y=(2*j+1)*512/map.height-512
+        for i in 0..map.width {
+            let x=(2*i+1)*512/map.width-512
+            let z=magnitude(k_clamp(262144-x*x-y*y,0,262144))
+            let key=(-x*43-y*92+z*77)/256
+            let shade=k_mix(0x100F28,base,58+key)
+            mut rgb=k_mix(shade,0xFFF8FC,(key-78)*3/2)
+            let fill=softbox(x-310,y-216,240,200)
+            rgb=k_mix(rgb,k_mix(base,0xE9EFFF,151),fill*3/5)
+            if polished {
+                let sky=y+x/4+k_sin(x*3)*23/1024
+                rgb=k_mix(rgb,0x06081B,175-k_clamp(sky+4,0,153))
+                rgb=k_mix(rgb,base,152-k_clamp(sky+200,0,152))
+                rgb=k_mix(rgb,0xF2F4FF,softbox(x+44,sky+75,561,81))
+                rgb=k_mix(rgb,0x080C21,softbox(x+100,sky-39,505,78))
+                rgb=k_mix(rgb,base,softbox(x,sky-241,445,154))
+            }
+            let bright=softbox(x+173,y+287+(x+173)/3,287,if polished { 40 } else { 112 })
+            rgb=k_mix(rgb,0xFFFFFF,bright*7/8)
+            rgb=k_mix(rgb,0xF2FEFF,softbox(x-393,y+103,if polished { 41 } else { 78 },190))
+            rgb=k_mix(rgb,0xF7D3FA,softbox(x-59,y-437,215,49)*3/5)
+            let edge=512-z
+            rgb=k_mix(rgb,0xD3E9FF,edge*edge*edge/760000)
+            map.pixels[j*map.stride+i]=(0xFF000000|rgb) as u32
+        }
+    }
+}

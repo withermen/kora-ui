@@ -1,10 +1,21 @@
-# Kora UI 0.7.0
+# Kora UI 0.8.0
 
 Roca için arayüz ve 3B çizim kütüphanesi. Çekirdek kendisine verilen piksel tamponuna çizer. İşletim sistemi, libc, Vulkan, OpenGL, SDL2 veya tarayıcı motoru gerektirmez. Roca projenize kaynak paket olarak kurulur.
 
-![Kora Liman · QEMU'dan alınmış masaüstü karesi](docs/media/v7/desktop.png)
+![Kora Studio • Arctian ve QEMU üzerinde CPU ile çizilen bileşenler](docs/media/v8/arctian-cpu.png)
 
-[QEMU videosu](docs/media/v7/Kora-Liman.mp4) · [Kod editörü](docs/media/v7/code.png) · [Uygulamalar](docs/media/v7/menu.png) · [0.7 API ve platformlar](docs/API-0.7.md) · [Karşılaştırma](bench/README.md)
+[22 saniyelik Studio videosu](docs/media/v8/Kora-UI-0.8-Studio.mp4) · [1024 × 768 Arctian karesi](docs/media/v8/arctian-1024.png) · [Studio ve Intel sürücüsü](docs/STUDIO.md) · [0.7 ölçümleri](bench/README.md)
+
+## Bileşen stüdyosu
+
+Renk, kalınlık, yüzey ve animasyon denetimlerini 9.216 üçgenlik bir model üzerinde deneyin. Aşağıdaki iki komut depo kökünde Linux ve X11 için örneği açar.
+
+```sh
+roca build examples/lab_app.rca -o studio
+./studio
+```
+
+**Intel HD Graphics 4000 desteği deneyseldir.** [Gen7 sürücüsü](drivers/ivb) doku örnekleme ve derinlik testli üçgen çizimi için Intel komutları üretir. Arctian'da doğrudan gönderim varsayılan olarak kapalıdır. Fiziksel kartta sonuç doğrulanmadı. Video ve QEMU görüntüleri CPU çizimidir. [Arctian kurulumu ve doğrulama](docs/STUDIO.md#arctian).
 
 ## Doğrudan roca build
 
@@ -32,7 +43,9 @@ nm -u memory.o
 
 Son komutun çıktısı boş olmalıdır. Ekran, girdi, saat ve önyükleme işlerini hedef platform sağlar. [Portlama rehberi](docs/PORTING.md) tampon biçimini ve adresleri açıklar.
 
-## Liman masaüstü
+## Liman masaüstü örneği (0.7)
+
+[QEMU videosu](docs/media/v7/Kora-Liman.mp4) · [Kod editörü](docs/media/v7/code.png) · [Uygulamalar](docs/media/v7/menu.png)
 
 [Kaynak kodu](examples/desktop7.rca) · [Hazır QEMU görüntüsü](prebuilt/desktop.elf)
 
@@ -61,7 +74,7 @@ QEMU 10.0.13 üzerinde konuk işletim sistemi olmadan çalışır. 64 MiB, sanal
 
 Düzenlemeler oturum belleğindedir. [Kayıt](docs/media/v7/Kora-Liman.mp4), QMP girişlerinden sonra QEMU'dan alınmış karelerin 12 fps hızında oynatımıdır. Canlı performans ölçümü değildir.
 
-[3B çizim hattı](src/graphics.rca) perspektif, indisli geometri, komut tamponu, doku eşleme, dört örnekli MSAA, gölge haritası, basitleştirilmiş metalik malzemeler ve ekran uzayında ışık efektleri içerir. [Deniz feneri](examples/island.rca) 2.728 üçgenden oluşur. Roca ile yazılan [VirtIO-GPU sürücüsü](drivers/virtio.rca) görüntüyü aktarır. Üçgenler CPU üzerinde çizilir. Fiziksel GPU hızlandırması ve genel amaçlı bir shader derleyicisi mevcut değildir.
+[3B çizim hattı](src/graphics.rca) perspektif, indisli geometri, komut tamponu, doku eşleme, dört örnekli MSAA, gölge haritası, basitleştirilmiş metalik malzemeler ve ekran uzayında ışık efektleri içerir. [Deniz feneri](examples/island.rca) 2.728 üçgenden oluşur. Roca ile yazılan [VirtIO-GPU sürücüsü](drivers/virtio.rca) görüntüyü aktarır. Üçgenler CPU üzerinde çizilir. Bu örnek Intel yolunu kullanmaz.
 
 [0.7 API rehberi](docs/API-0.7.md) altı düzlemde kırpma, arka yüz eleme, karolara bölme, GGX malzeme, normal haritası, iki eklemli harmanlama ve CPU üzerinde çalışan sınırlı KShader komutlarını açıklar. Çok çekirdekli çizim ve SIMD örnekleri isteğe bağlıdır.
 
@@ -83,7 +96,7 @@ Düzenlemeler oturum belleğindedir. [Kayıt](docs/media/v7/Kora-Liman.mp4), QMP
 
 Desteklenen biçimler ve sınırlar [0.6 API rehberinde](docs/API-0.6.md) listelenir. Örneğin parça tablosu ayrı bir API'dir. QEMU editörü 4 KiB metin kullanır. 60/120/144 Hz zamanlayıcı seçenekleri ekran hızını garanti etmez.
 
-## Electron, Qt, Flutter ve Tauri karşılaştırması
+## 0.7 sürümünün Electron, Qt, Flutter ve Tauri ile karşılaştırması
 
 27 Aralık 2026 tarihinde aynı Linux x86-64 ortamında 800 × 500 boyutlu bir not uygulamasını beş farklı araçla çalıştırdık. Her uygulamada ilk ısınma turunu dışarıda bıraktık. Tablo altı açılış ve 144 tuş örneğinin medyanlarını ve tuş gecikmesinin 95. yüzdelik değerini gösteriyor.
 
@@ -104,7 +117,7 @@ Kora örneği X11'e yalnızca değişen bölgeleri gönderiyor. GTK hizmetleri v
 ## Doğrulama
 
 ```sh
-make test cross parallel-test simd-test
+make test cross parallel-test simd-test studio-test ivb-test
 make direct-test native-test board-test reload-test
 make live-test
 make capture

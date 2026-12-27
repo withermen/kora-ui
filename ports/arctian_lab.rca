@@ -1,0 +1,57 @@
+// Freestanding Roca / C ABI. Neither this port nor Kora owns a GPU mapping.
+import examples.lab
+
+@export
+fn kora_lab_bytes() -> i64 { return ((sizeof(KLab)+63)/64)*64+26384000 }
+
+@export
+fn kora_lab_start(work:*u8,bytes:i64) -> i64 {
+    if work==null or bytes<kora_lab_bytes() or ((work as u64)&7)!=0 { return -1 }
+    let offset=((sizeof(KLab)+63)/64)*64
+    if not lab_init(work as *KLab,(&work[offset+5184000]) as *u32,5300000) { return -2 }
+    return 0
+}
+// state, output pointer, capacity in pixels, event[width,height,stride,ms,x,y,button,key].
+// Pixels are 0xffRRGGBB. Present through Arctian to handle firmware channel order.
+@export
+fn kora_lab_tick(work:*u8,out:*u32,capacity:i64,e:*i64) -> i64 {
+    if work==null or out==null or e==null { return -1 }
+    let w=e[0]; let h=e[1]; let pitch=e[2]
+    if w<320 or h<200 or w>8192 or h>8192 or pitch<w or pitch>16384 or capacity<pitch*h { return -2 }
+    let dw=if w*900<=h*1440 { w } else { h*1440/900 }
+    let dh=dw*900/1440
+    let left=(w-dw)/2; let top=(h-dh)/2
+    let offset=((sizeof(KLab)+63)/64)*64
+    let p=(&work[offset]) as *u32
+    mut s:KSurface
+    if not k_surface(&s,p,1296000,1440,900,1440) { return -3 }
+    let x=(k_clamp(e[4],0,w-1)-left)*1440/dw
+    let y=(k_clamp(e[5],0,h-1)-top)*900/dh
+    if not lab_frame(work as *KLab,&s,e[3],x,y,e[6]!=0,e[7]) { return -4 }
+    for j in 0..h {
+        let v=k_clamp((2*(j-top)+1)*115200/dh-128,0,899*256)
+        let row=(v>>8)*1440
+        let next=k_clamp(row+1440,0,899*1440)
+        for i in 0..w {
+            let dst=j*pitch+i
+            if i<left or j<top or i>=left+dw or j>=top+dh {
+                out[dst]=0xFF0E0F14
+            } else {
+                let u=k_clamp((2*(i-left)+1)*184320/dw-128,0,1439*256)
+                let a=u>>8; let b=k_clamp(a+1,0,1439)
+                let upper=k_mix(p[row+a] as i64,p[row+b] as i64,u&255)
+                let lower=k_mix(p[next+a] as i64,p[next+b] as i64,u&255)
+                out[dst]=(0xFF000000|k_mix(upper,lower,v&255)) as u32
+            }
+        }
+    }
+    return 0
+}
+
+@export
+fn kora_lab_backend(work:*u8,draw:*u8) {
+    if work!=null {
+        let d=work as *KLab
+        d.gpu=draw
+    }
+}

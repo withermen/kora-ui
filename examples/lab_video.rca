@@ -1,0 +1,71 @@
+import lab
+import ports.file
+// Deterministic pointer replay. Each press is processed by the UI itself.
+fn axis(t:i64,a:i64,b:i64,x:i64,y:i64) -> i64 {
+    let q=k_clamp((t-a)*1024/(b-a),0,1024)
+    return x+(y-x)*q*q*(3072-2*q)/1073741824
+}
+fn pointer(s:*KSurface,x:i64,y:i64,held:bool) {
+    if held { k_fill(s,x-19,y-19,38,38,19,0xBEFF83,90) }
+    let icon="<svg viewBox='0 0 24 28'><path d='M1 1 L22 16 L13 17 L17 25 L12 27 L8 19 L2 25 Z' fill='#FFFFFF' stroke='#0E1116' stroke-width='2'/></svg>"
+    k_svg(s,icon,x,y,24,28,0xFFFFFF)
+}
+fn main() -> i64 {
+    let mem=malloc(27500000)
+    if mem==null { return 1 }
+    defer free(mem)
+    let pixels=mem as *u32
+    mut s:KSurface; mut d:KLab
+    if not k_surface(&s,pixels,1296000,1440,900,1440) or not lab_init(&d,&pixels[1296000],5300000) { return 2 }
+    let f=fopen("build/studio.bgra","wb")
+    if f==null { return 3 }
+    defer fclose(f)
+    for frame in 0..660 {
+        mut x:i64=856; mut y:i64=751; mut held=false
+        if frame>=0 and frame<27 { x=axis(frame,0,27,856,856); y=axis(frame,0,27,751,751); held=false }
+        if frame>=27 and frame<54 { x=axis(frame,27,54,856,1116); y=axis(frame,27,54,751,417); held=false }
+        if frame>=54 and frame<59 { x=axis(frame,54,59,1116,1116); y=axis(frame,54,59,417,417); held=true }
+        if frame>=59 and frame<83 { x=axis(frame,59,83,1116,1217); y=axis(frame,59,83,417,524); held=false }
+        if frame>=83 and frame<111 { x=axis(frame,83,111,1217,1087); y=axis(frame,83,111,524,524); held=true }
+        if frame>=111 and frame<147 { x=axis(frame,111,147,1087,1256); y=axis(frame,111,147,524,524); held=true }
+        if frame>=147 and frame<151 { x=axis(frame,147,151,1256,1256); y=axis(frame,147,151,524,524); held=true }
+        if frame>=151 and frame<175 { x=axis(frame,151,175,1256,1340); y=axis(frame,151,175,524,613); held=false }
+        if frame>=175 and frame<179 { x=axis(frame,175,179,1340,1340); y=axis(frame,175,179,613,613); held=true }
+        if frame>=179 and frame<204 { x=axis(frame,179,204,1340,1194); y=axis(frame,179,204,613,417); held=false }
+        if frame>=204 and frame<208 { x=axis(frame,204,208,1194,1194); y=axis(frame,204,208,417,417); held=true }
+        if frame>=208 and frame<239 { x=axis(frame,208,239,1194,1197); y=axis(frame,208,239,417,294); held=false }
+        if frame>=239 and frame<243 { x=axis(frame,239,243,1197,1197); y=axis(frame,239,243,294,294); held=true }
+        if frame>=243 and frame<280 { x=axis(frame,243,280,1197,1270); y=axis(frame,243,280,294,417); held=false }
+        if frame>=280 and frame<284 { x=axis(frame,280,284,1270,1270); y=axis(frame,280,284,417,417); held=true }
+        if frame>=284 and frame<309 { x=axis(frame,284,309,1270,1315); y=axis(frame,284,309,417,293); held=false }
+        if frame>=309 and frame<314 { x=axis(frame,309,314,1315,1315); y=axis(frame,309,314,293,293); held=true }
+        if frame>=314 and frame<340 { x=axis(frame,314,340,1315,1341); y=axis(frame,314,340,293,678); held=false }
+        if frame>=340 and frame<346 { x=axis(frame,340,346,1341,1341); y=axis(frame,340,346,678,678); held=true }
+        if frame>=346 and frame<378 { x=axis(frame,346,378,1341,370); y=axis(frame,346,378,678,446); held=false }
+        if frame>=378 and frame<418 { x=axis(frame,378,418,370,633); y=axis(frame,378,418,446,487); held=true }
+        if frame>=418 and frame<432 { x=axis(frame,418,432,633,601); y=axis(frame,418,432,487,483); held=true }
+        if frame>=432 and frame<436 { x=axis(frame,432,436,601,601); y=axis(frame,432,436,483,483); held=true }
+        if frame>=436 and frame<465 { x=axis(frame,436,465,601,1340); y=axis(frame,436,465,483,780); held=false }
+        if frame>=465 and frame<470 { x=axis(frame,465,470,1340,1340); y=axis(frame,465,470,780,780); held=true }
+        if frame>=470 and frame<496 { x=axis(frame,470,496,1340,1283); y=axis(frame,470,496,780,173); held=false }
+        if frame>=496 and frame<501 { x=axis(frame,496,501,1283,1283); y=axis(frame,496,501,173,173); held=true }
+        if frame>=501 and frame<526 { x=axis(frame,501,526,1283,905); y=axis(frame,501,526,173,435); held=false }
+        if frame>=526 and frame<587 { x=axis(frame,526,587,905,905); y=axis(frame,526,587,435,435); held=false }
+        if frame>=587 and frame<613 { x=axis(frame,587,613,905,1103); y=axis(frame,587,613,435,175); held=false }
+        if frame>=613 and frame<619 { x=axis(frame,613,619,1103,1103); y=axis(frame,613,619,175,175); held=true }
+        if frame>=619 and frame<647 { x=axis(frame,619,647,1103,856); y=axis(frame,619,647,175,751); held=false }
+        if frame>=647 and frame<660 { x=axis(frame,647,660,856,856); y=axis(frame,647,660,751,751); held=false }
+        if not lab_frame(&d,&s,frame*1000/30,x,y,held,0) { return 4 }
+        if frame==64 and d.choice!=1 { return 6 }
+        if frame==111 and d.weight>=25 { return 7 }
+        if frame==184 and not d.shiny { return 8 }
+        if frame==250 and d.shape!=1 { return 9 }
+        if frame==350 and (d.shape!=2 or d.playing) { return 10 }
+        if frame==440 and d.yaw==0 { return 11 }
+        if frame==506 and not d.source { return 12 }
+        if frame==640 and (d.source or d.shiny or d.weight!=57) { return 13 }
+        pointer(&s,x,y,held)
+        if fwrite(mem,1,5184000,f)!=5184000 { return 5 }
+    }
+    return 0
+}

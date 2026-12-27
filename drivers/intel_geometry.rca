@@ -1,0 +1,80 @@
+// Gen7 and Gen9/9.5 experimental encoder. Pure CPU data preparation only.
+// Reference: Intel Ivy Bridge and Skylake PRMs, Mesa gen7.xml and gen9.xml. No MMIO, no submission.
+import src.graphics
+
+// Explicit PCI candidates, never an assertion that a GPU is initialized.
+pub fn intel9_candidate(vendor:i64,id:i64) -> bool {
+    if vendor!=0x8086 { return false }
+    return id==0x1916 or id==0x191B or id==0x1912 or id==0x5917 or id==0x3EA0 or id==0x5916 or id==0x3E92 or id==0x3E9B or id==0x3E91 or id==0x5912 or id==0x591B or id==0x3E98
+}
+// Conservative low 47-bit GPU virtual address range. Never use a host pointer.
+fn intel9_range(addr:i64,size:i64) -> bool {
+    return addr>=4096 and (addr&4095)==0 and addr<=140737488355328-size
+}
+pub struct IntelGeometry {
+    pub vertices:*i32
+    pub vertexCapacity:i64
+    pub indices:*u32
+    pub indexCapacity:i64
+    pub packet:*u32
+    pub words:i64
+    pub vertexVA:i64
+    pub indexVA:i64
+    pub mocs:i64
+}
+pub fn intel7_candidate(vendor:i64,id:i64) -> bool {
+    return vendor==0x8086 and (id==0x0166 or id==0x0162)
+}
+// Supplies the geometry fragment of a future render batch. Vertex layout is
+// five tightly packed signed integers XYZUV. Caller owns distinct, writable
+// outputs. Returns word count or 0 on bad input, before writing any output.
+pub fn intel_geometry(vendor:i64,id:i64,d:*KDraw,out:*IntelGeometry) -> i64 {
+    let ivb=intel7_candidate(vendor,id)
+    if d==null or out==null { return 0 }
+    if not ivb and not intel9_candidate(vendor,id) { return 0 }
+    let need=if ivb { 15 } else { 19 }
+    if d.vertices==null or d.indices==null or d.count<3 or d.count>1048576 { return 0 }
+    if d.length<3 or d.length>6291456 or d.length%3!=0 { return 0 }
+    if out.vertices==null or out.indices==null or out.packet==null { return 0 }
+    if out.vertexCapacity<d.count or out.indexCapacity<d.length or out.words<need { return 0 }
+    if out.mocs<0 or out.mocs>127 { return 0 }
+    let v=out.vertexVA; let i=out.indexVA
+    let vb=d.count*20; let ib=d.length*4
+    if not intel9_range(v,vb) or not intel9_range(i,ib) { return 0 }
+    if ivb and (out.mocs>15 or v+vb>4294967296 or i+ib>4294967296) { return 0 }
+    if v<i+ib and i<v+vb { return 0 }
+    for j in 0..d.length { if (d.indices[j] as i64)>=d.count { return 0 } }
+    for j in 0..d.count {
+        let p=&d.vertices[j]
+        if p.x< -8192 or p.x>8192 or p.y< -8192 or p.y>8192 or p.z< -16384 or p.z>16384 { return 0 }
+        if p.u<0 or p.u>1024 or p.v<0 or p.v>1024 { return 0 }
+    }
+    for j in 0..d.count {
+        let p=&d.vertices[j]
+        out.vertices[5*j]=p.x as i32; out.vertices[5*j+1]=p.y as i32
+        out.vertices[5*j+2]=p.z as i32
+        out.vertices[5*j+3]=p.u as i32; out.vertices[5*j+4]=p.v as i32
+    }
+    for j in 0..d.length { out.indices[j]=d.indices[j] }
+    let a=out.packet
+    // Vertex buffer 0, update address, pitch 20 bytes.
+    a[0]=0x78080003; a[1]=(0x4014|(out.mocs<<16)) as u32
+    if ivb {
+        // Ivy Bridge stores inclusive 32-bit end addresses. The topology
+        // is selected inside 3DPRIMITIVE. There is no Gen9 VF_TOPOLOGY.
+        a[2]=v as u32; a[3]=(v+vb-1) as u32; a[4]=0
+        a[5]=(0x780A0201|(out.mocs<<12)) as u32
+        a[6]=i as u32; a[7]=(i+ib-1) as u32
+        a[8]=0x7B000005; a[9]=0x104; a[10]=d.length as u32
+        a[11]=0; a[12]=1; a[13]=0; a[14]=0
+        return 15
+    }
+    a[2]=v as u32; a[3]=(v>>32) as u32; a[4]=vb as u32
+    // DWORD indices, followed by VF topology and one indexed draw.
+    a[5]=0x780A0003; a[6]=(0x200|out.mocs) as u32
+    a[7]=i as u32; a[8]=(i>>32) as u32; a[9]=ib as u32
+    a[10]=0x784B0000; a[11]=4
+    a[12]=0x7B000005; a[13]=0x104; a[14]=d.length as u32
+    a[15]=0; a[16]=1; a[17]=0; a[18]=0
+    return 19
+}

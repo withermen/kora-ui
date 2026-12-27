@@ -26,7 +26,13 @@ type TXDestroyImage=fn(*u8) -> i32
 type TXFlush=fn(*u8) -> i32
 type TXNextEvent=fn(*u8,*u64) -> i32
 type TXLookupKeysym=fn(*u64,i32) -> u64
+type TXPending=fn(*u8) -> i32
+extern "C" fn usleep(delay:u32) -> i32
 pub fn k_window(title:*u8,width:i64,height:i64,ctx:*u8,draw:KWindowDraw) -> i64 {
+    return k_window_frames(title,width,height,ctx,draw,null)
+}
+// Set animate from the draw callback. When false, wait for the next X event.
+pub fn k_window_frames(title:*u8,width:i64,height:i64,ctx:*u8,draw:KWindowDraw,animate:*bool) -> i64 {
     if width<1 or height<1 or width>8192 or height>8192 { return 1 }
     let lib=dlopen("libX11.so.6",2)
     if lib==null { return 2 }
@@ -91,6 +97,9 @@ pub fn k_window(title:*u8,width:i64,height:i64,ctx:*u8,draw:KWindowDraw) -> i64 
     let sym_lookupkeysym=dlsym(lib,"XLookupKeysym")
     if sym_lookupkeysym==null { return 3 }
     let x_lookupkeysym=sym_lookupkeysym as TXLookupKeysym
+    let sym_pending=dlsym(lib,"XPending")
+    if sym_pending==null { return 3 }
+    let pending=sym_pending as TXPending
     let d=x_opendisplay(null)
     if d==null { return 4 }
     defer x_closedisplay(d)
@@ -115,7 +124,10 @@ pub fn k_window(title:*u8,width:i64,height:i64,ctx:*u8,draw:KWindowDraw) -> i64 
     mut mx:i64=0; mut my:i64=0; mut down=false
     x_mapwindow(d,w)
     while true {
-        x_nextevent(d,&ev[0])
+        if animate!=null and *animate and pending(d)==0 {
+            usleep(8000)
+            if pending(d)==0 { ev[0]=12 } else { x_nextevent(d,&ev[0]) }
+        } else { x_nextevent(d,&ev[0]) }
         let kind=ev[0]&0xFFFFFFFF
         mut key:i64=0
         if kind==33 and ev[7]==close { break }

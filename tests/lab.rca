@@ -1,0 +1,51 @@
+import src.lib
+import drivers.intel_geometry
+fn main() -> i64 {
+    mut path:[4]KCurvePoint
+    for j in 0..4 {
+        path[j].x=k_sin(1024*j)/8; path[j].y=k_sin(1024*j+1024)/8; path[j].z=0
+    }
+    mut p:[32]KPoint3; mut i:[192]u32
+    if k_tube(&path[0],4,8,24,0,0,0,1000,&p[0],31,&i[0],192) { return 1 }
+    if not k_tube(&path[0],4,8,24,221,60,0,1000,&p[0],32,&i[0],192) { return 2 }
+    for j in 0..32 {
+        if p[j].u<0 or p[j].u>1024 or p[j].v<0 or p[j].v>1024 or p[j].z<800 { return 3 }
+    }
+    if i[191]!=0 { return 4 }
+    mut map:KSurface; mut pixels:[256]u32
+    k_surface(&map,&pixels[0],256,16,16,16)
+    k_matcap(&map,0x836DFF,false)
+    let sample=pixels[136]
+    k_matcap(&map,0x836DFF,true)
+    if sample==pixels[136] { return 5 }
+    mut draw:KDraw
+    draw.count=32; draw.length=192; draw.vertices=&p[0]; draw.indices=&i[0]
+    mut out:IntelGeometry; mut data:[160]i32; mut ids:[192]u32; mut words:[20]u32
+    out.vertices=&data[0]; out.vertexCapacity=32; out.indices=&ids[0]; out.indexCapacity=192
+    out.packet=&words[0]; out.words=19; out.mocs=2
+    out.vertexVA=0x100001000; out.indexVA=0x100002000
+    words[19]=0x12345678
+    if intel_geometry(0x8086,0x1912,&draw,&out)!=19 { return 6 }
+    if words[0]!=0x78080003 or words[1]!=0x24014 or words[2]!=4096 or words[3]!=1 or words[4]!=640 { return 7 }
+    if words[5]!=0x780A0003 or words[6]!=514 or words[7]!=8192 or words[8]!=1 or words[9]!=768 { return 8 }
+    if words[10]!=0x784B0000 or words[11]!=4 or words[12]!=0x7B000005 or words[13]!=260 or words[14]!=192 or words[16]!=1 or words[19]!=0x12345678 { return 9 }
+    for j in 0..192 { if ids[j]!=i[j] { return 10 } }
+    if (data[0] as i64)!=p[0].x or (data[159] as i64)!=p[31].v { return 11 }
+    words[0]=7
+    if intel_geometry(0x8086,0xFFFF,&draw,&out)!=0 or intel_geometry(0x1234,0x1912,&draw,&out)!=0 { return 12 }
+    out.words=18
+    if intel_geometry(0x8086,0x5917,&draw,&out)!=0 { return 13 }
+    out.words=19; out.indexVA=out.vertexVA
+    if intel_geometry(0x8086,0x3E92,&draw,&out)!=0 { return 14 }
+    out.indexVA=0x2000; i[191]=33
+    if intel_geometry(0x8086,0x3EA0,&draw,&out)!=0 or words[0]!=7 { return 15 }
+    i[191]=0; out.words=15
+    if intel_geometry(0x8086,0x0166,&draw,&out)!=0 { return 16 }
+    out.vertexVA=0x1000; words[15]=4242
+    if intel_geometry(0x8086,0x0166,&draw,&out)!=15 { return 17 }
+    if words[2]!=4096 or words[3]!=4735 or words[4]!=0 or words[5]!=0x780A2201 { return 18 }
+    if words[6]!=8192 or words[7]!=8959 or words[8]!=0x7B000005 or words[9]!=260 or words[10]!=192 or words[12]!=1 or words[15]!=4242 { return 19 }
+    out.mocs=16
+    if intel_geometry(0x8086,0x0166,&draw,&out)!=0 { return 20 }
+    return 0
+}

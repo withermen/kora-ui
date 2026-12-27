@@ -1,0 +1,200 @@
+import src.lib
+type LabGpu = fn(*i64,*KPoint3,*u32,*u32,*u32) -> i64
+pub struct KLab {
+    pub gpu:*u8
+    pub hardware:bool
+    pub ui:KUi
+    pub choice:i64
+    pub shape:i64
+    pub weight:i64
+    pub shiny:bool
+    pub playing:bool
+    pub source:bool
+    pub yaw:i64
+    pub phase:i64
+    pub last:i64
+    pub dragX:i64
+    pub motion:KMotion
+    pub power:KMotion
+    pub fade:KMotion
+    pub from:i64
+    pub tint:i64
+    pub cached:i64
+    pub chrome:bool
+    pub map:KSurface
+    pub path:[144]KCurvePoint
+    pub points:[4608]KPoint3
+    pub idx:[27648]u32
+    pub mem:*u32
+}
+fn lab_color(i:i64) -> i64 {
+    if i==1 { return 0x21D8B4 }
+    if i==2 { return 0xFF843B }
+    if i==3 { return 0xFA5E9C }
+    if i==4 { return 0x75BFFF }
+    return 0x8562FF
+}
+pub fn lab_init(d:*KLab,mem:*u32,words:i64) -> bool {
+    if mem==null or words<5300000 { return false }
+    d.gpu=null; d.hardware=false
+    d.mem=mem; d.cached= -1; d.chrome=false
+    if not k_surface(&d.map,&mem[5200000],65536,256,256,256) { return false }
+    d.choice=0; d.shape=0; d.weight=57; d.shiny=false; d.playing=true
+    d.source=false; d.phase=0; d.yaw=0; d.last=0; d.dragX=0
+    d.tint=lab_color(0); d.from=d.tint
+    k_init(&d.ui); k_snap(&d.power,256); k_snap(&d.motion,0); k_snap(&d.fade,256)
+    d.ui.accent=0xB9FF79; d.ui.text=0xF4F6FA; d.ui.panel=0x27292F
+    d.ui.hover=0x41434D; d.ui.onAccent=0x15171A
+    return true
+}
+fn lab_model(d:*KLab,s:*KSurface) -> bool {
+    for j in 0..144 {
+        let p=&d.path[j]; let a=j*4096/144
+        if d.shape==0 {
+            p.x=(k_sin(a)+2*k_sin(2*a))*248/1024
+            p.y=(k_sin(a+1024)-2*k_sin(2*a+1024))*248/1024
+            p.z= -k_sin(3*a)*251/1024
+        } elif d.shape==1 {
+            let r=535+117*k_sin(5*a)/1024
+            p.x=r*k_sin(a)/1024; p.y= -r*k_sin(a+1024)/1024
+            p.z=225*k_sin(5*a+1024)/1024
+        } else {
+            p.x=741*k_sin(a)/1024; p.y=389*k_sin(2*a)/1024
+            p.z=359*k_sin(a+1024)/1024
+        }
+    }
+    let theta=d.yaw+370*k_sin(d.phase)/1024
+    let pitch=158*k_sin(2*d.phase-377)/1024
+    let roll= -200+d.phase/3
+    if not k_tube(&d.path[0],144,32,82+2*d.weight,theta,pitch,roll,5700,&d.points[0],4608,&d.idx[0],27648) { return false }
+    if d.cached!=d.tint or d.chrome!=d.shiny {
+        d.chrome=d.shiny; d.cached=d.tint
+        k_matcap(&d.map,d.tint,d.shiny)
+    }
+    mut pass:KPass; mut mat:KMaterial; mut cmd:KDraw
+    k_material(&mat,0xFFFFFF); mat.emission=255; mat.texture=&d.map
+    if not k_pass(&pass,s,&cmd,1,d.mem,5200000,1600) { return false }
+    if not k_submit(&pass,&d.points[0],4608,&d.idx[0],27648,&mat) { return false }
+    d.hardware=false
+    if d.gpu!=null {
+        mut meta:[8]i64
+        meta[0]=s.width; meta[1]=s.height; meta[2]=s.stride; meta[3]=pass.focal
+        meta[4]=pass.centerX; meta[5]=pass.centerY; meta[6]=4608; meta[7]=27648
+        let draw=d.gpu as LabGpu
+        if draw(&meta[0],&d.points[0],&d.idx[0],d.map.pixels,s.pixels)==1 {
+            d.hardware=true
+            return true
+        }
+    }
+    k_execute(&pass,false,false)
+    return true
+}
+fn lab_code(s:*KSurface,d:*KLab) {
+    let x=1018
+    k_label(s,x,250,"main.rca",K_MANROPE22,0xFAFBFF)
+    k_label(s,x,296,"import koraui",K_INTER18,0xC3A7FF)
+    k_label(s,x,353,"d.weight = k_slider(",K_INTER18,0xB6FFC7)
+    k_label(s,x+18,384,"ui, 24, 1018, 508, 352, d.weight",K_INTER18,0xDBE2F6)
+    k_label(s,x,415,")",K_INTER18,0xB6FFC7)
+    k_label(s,x,470,"k_matcap(",K_INTER18,0xB6FFC7)
+    k_label(s,x+18,501,"&d.map, d.tint, d.shiny",K_INTER18,0xDBE2F6)
+    k_label(s,x,532,")",K_INTER18,0xB6FFC7)
+    k_label(s,x,590,"mat.texture = &d.map",K_INTER18,0xE4C6FF)
+    k_label(s,x,627,"k_execute(&pass, false, false)",K_INTER18,0xB6FFC7)
+    k_round(s,x,693,352,72,14,0x282A31)
+    k_label(s,x+20,738,"roca build main.rca",K_INTER18,0xB9FF79)
+    k_label(s,x,809,"Seçili satırlar",K_INTER16,0x9EA4B1)
+}
+fn lab_panel(s:*KSurface,d:*KLab,ms:i64) {
+    let ui=&d.ui; let white=0xF5F6FA; let low=0xABB0BF
+    k_round(s,984,120,420,724,26,0x32353F)
+    k_round(s,985,121,418,722,25,0x1C1E25)
+    k_round(s,1012,145,364,54,16,0x101217)
+    if k_item(ui,2,1018,151,176,42) { d.source=false }
+    if k_item(ui,3,1194,151,176,42) { d.source=true }
+    k_round(s,if d.source { 1194 } else { 1018 },151,176,42,12,0x343740)
+    k_center(s,1106,178,"Özellikler",K_MANROPE18,if d.source { low } else { white })
+    k_center(s,1282,178,"Roca kodu",K_MANROPE18,if d.source { white } else { low })
+    if d.source { lab_code(s,d); return }
+    k_label(s,1018,249,"Geometri",K_MANROPE18,white)
+    for j in 0..3 {
+        let name=if j==0 { "Düğüm" } else { if j==1 { "Dalga" } else { "Sonsuz" } }
+        if k_button(ui,10+j,1018+j*121,270,110,48,name,d.shape==j) { d.shape=j }
+    }
+    k_label(s,1018,376,"Renk",K_MANROPE18,white)
+    for j in 0..5 {
+        let x=1044+j*75; let c=lab_color(j)
+        if k_item(ui,15+j,x-29,387,58,60) {
+            d.from=d.tint; d.choice=j; k_snap(&d.fade,0); k_animate(&d.fade,256,ms,320)
+        }
+        if d.choice==j { k_ring(s,x,417,27,2,white,white,256) }
+        k_ring(s,x,417,if ui.hot==15+j { 23 } else { 21 },23,k_mix(c,0xFFFFFF,55),c,256)
+    }
+    k_label(s,1018,494,"Kalınlık",K_MANROPE18,white)
+    k_number(s,1330,494,d.weight,0xB9FF79)
+    d.weight=k_slider(ui,24,1018,508,352,d.weight)
+    k_rect(s,1018,569,352,1,0x373A45)
+    k_label(s,1018,618,"Krom kaplama",K_MANROPE18,white)
+    d.shiny=k_switch(ui,25,1318,597,d.shiny,&d.motion,ms)
+    k_label(s,1018,685,"Otomatik dönüş",K_MANROPE18,white)
+    d.playing=k_switch(ui,26,1318,664,d.playing,&d.power,ms)
+    k_rect(s,1018,723,352,1,0x373A45)
+    if k_button(ui,27,1018,754,352,56,"Varsayılana dön",false) {
+        d.weight=57; d.from=d.tint; d.choice=0; d.shape=0; d.yaw=0
+        d.shiny=false; d.playing=true; k_snap(&d.fade,0); k_animate(&d.fade,256,ms,320)
+    }
+}
+pub fn lab_frame(d:*KLab,s:*KSurface,ms:i64,mx:i64,my:i64,down:bool,key:i64) -> bool {
+    if s.width!=1440 or s.height!=900 or s.stride!=1440 { return false }
+    let ui=&d.ui
+    k_begin(ui,s,mx,my,down,key)
+    k_rect(s,0,0,1440,900,0x0E0F14)
+    for j in 0..3 { k_round(s,38+5*j,31+12*j,34,8,4,k_mix(0xB9FF79,0x71DCC4,j*95)) }
+    k_label(s,104,58,"Kora UI",K_MANROPE30,0xFFFFFF)
+    k_rect(s,244,31,1,31,0x3B3E48)
+    k_label(s,271,55,"Bileşen stüdyosu",K_INTER20,0xBEC1CE)
+    k_round(s,1219,29,181,36,18,0x22282A)
+    k_round(s,1236,43,8,8,4,0xB9FF79)
+    k_label(s,1254,53,"0.8.0   /   Studio",K_INTER16,0xC8F7AB)
+    k_rect(s,0,91,1440,1,0x2A2C34)
+    lab_panel(s,d,ms)
+    d.tint=k_mix(d.from,lab_color(d.choice),k_sample(&d.fade,ms))
+    k_round(s,36,120,920,724,26,0x30333F); k_round(s,37,121,918,722,25,0x171920)
+    k_item(ui,40,44,128,904,704)
+    if ui.pressed { d.dragX=mx }
+    if ui.active==40 and down { d.yaw+=(mx-d.dragX)*5; d.dragX=mx }
+    elif d.playing { d.phase+=k_clamp(ms-d.last,0,100)*3/5 }
+    d.last=ms
+    let stage=&s.pixels[155*1440+60]
+    mut view:KSurface
+    if not k_surface(&view,stage,1440*650,872,650,1440) { return false }
+    for y in 0..650 {
+        for x in 0..872 {
+            let dx=x-436; let dy=y-312
+            let a=k_clamp(256-(dx*dx*2+dy*dy*3)/1024,0,256)
+            let col=k_mix(0x171920,d.tint,a*a/1850)
+            view.pixels[y*1440+x]=(0xFF000000|col) as u32
+        }
+    }
+    for i in 0..27 { for j in 0..19 {
+        k_fill(&view,19+i*32,35+j*32,2,2,1,0x9DA4C7,52)
+    } }
+    for i in 0..19 {
+        k_fill(&view,189+i*10,602+i,494-20*i,48-i*2,24-i,0x08080F,13)
+    }
+    if not lab_model(d,&view) { return false }
+    k_label(s,70,175,"3B görünüm",K_MANROPE22,0xF7F9FF)
+    k_label(s,70,205,"9.216 üçgen",K_INTER16,0x9EA6BA)
+    k_ring(s,817,164,5,5,0xB9FF79,0xB9FF79,256)
+    if d.hardware {
+        k_label(s,833,170,"1x   /   Z",K_INTER16,0xE5E9F2)
+        k_label(s,814,807,"Intel HD 4000",K_INTER16,0xAEB4C6)
+    } else {
+        k_label(s,833,170,"4x MSAA",K_INTER16,0xE5E9F2)
+        k_label(s,814,807,"CPU   /   Roca",K_INTER16,0xAEB4C6)
+    }
+    k_label(s,70,807,"Sürükleyerek döndür",K_INTER16,0xBAC1D3)
+    k_label(s,40,878,"Kora UI    /    Roca için arayüz kütüphanesi",K_INTER16,0x999EAC)
+    k_end(ui)
+    return true
+}

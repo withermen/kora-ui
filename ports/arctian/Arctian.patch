@@ -1,0 +1,51 @@
+--- a/kernel_plus/init.c
++++ b/kernel_plus/init.c
+@@ -1086,4 +1086,8 @@
+     if (gui) backbuffer_clear(0x0E0B12);
+     serial_puts(gui ? "[kp] backbuffer ok\n" : "[kp] no gui\n");
++    if (gui) {
++        extern void kora_studio_boot(void);
++        kora_studio_boot();
++    }
+
+     /* Acilis animasyonu: ekranin tek sahibi. Cekirdek + PCI + GPU hazir (95). */
+--- a/kernel_plus/drivers/gpu_intel.c
++++ b/kernel_plus/drivers/gpu_intel.c
+@@ -94,5 +94,7 @@
+     const char *name = "Intel HD/UHD Graphics";
+
+-    if (hi == 0x1900u) {
++    if (dev_id == 0x0166u || dev_id == 0x0162u) {
++        gen = 7; name = "Gen7 Ivy Bridge HD Graphics 4000";
++    } else if (hi == 0x1900u) {
+         gen = 9;  name = "Gen9 Skylake HD/Iris";
+     } else if (hi == 0x5900u) {
+@@ -328,5 +330,5 @@
+     if (vmm_map_wc_range(fb_phys, map_vram) != 0) return -3;
+
+-    if (s_intel.mmio) {
++    if (s_intel.mmio && s_intel.gen != 7) {
+         /* Probe if BIOS/UEFI left BCS0 ring active & idle (never force-enable
+          * uninitialized GT forcewake domains on bare metal to avoid hangs). */
+@@ -382,5 +384,5 @@
+     if (s_intel.bcs_ready) out->caps |= GPU_CAP_2D_BLT;
+
+-    const char *nm = "Intel UHD/Iris Xe";
++    const char *nm = s_intel.gen == 7 ? "Intel HD Graphics 4000" : "Intel UHD/Iris Xe";
+     for (int i = 0; nm[i] && i < (int)sizeof(out->name) - 1; i++) out->name[i] = nm[i];
+     for (int i = 0; gen_name[i] && i < (int)sizeof(out->gen_name) - 1; i++)
+--- a/Makefile
++++ b/Makefile
+@@ -77,4 +77,7 @@
+ # (WSL -> Windows) yuzlerce dosyayi silmek make'i kilitliyordu. Artik her bayrak
+ # kumesi kendi dizinini kullanir; gecis aninda silme islemi yoktur.
++ifeq ($(KORA_IVB),1)
++override EXTRA_CFLAGS += -DKORA_IVB_EXCLUSIVE
++endif
+ FLAGS_HASH := $(shell printf '%s' '$(EXTRA_CFLAGS) $(VERSION_CFLAGS)' | md5sum | cut -c1-8)
+ BUILD = $(OUT_DIR)/obj-$(FLAGS_HASH)
+@@ -208,3 +211,4 @@
+ INSTALL_OBJS = $(patsubst %.c,$(BUILD)/%.o,$(INSTALL_C))
+ KP_OBJS      = $(patsubst %.c,$(BUILD)/%.o,$(KP_C)) $(patsubst %.S,$(BUILD)/%.o,$(KP_ASM)) $(BUILD)/main_kernel/ring3_user.o $(ISR_STUB_OBJ) $(RECOVER_OBJ)
++KP_OBJS += kernel_plus/kora/core.o $(BUILD)/kernel_plus/kora/studio.o
+ DESKTOP_OBJS = $(patsubst %.c,$(BUILD)/%.o,$(DESKTOP_C)) $(patsubst %.c,$(BUILD)/%.o,$(LVGL_C)) $(ASSET_OBJS) $(APP_OBJS) $(APPS_REG_OBJ) $(RECOVER_OBJ)
