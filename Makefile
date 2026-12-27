@@ -21,12 +21,17 @@ window-test: desktop
 test: | build
 	mkdir -p build/consumer
 	cd build/consumer && $(ROCA) install ../.. --local && $(ROCA) run ../../tests/package.rca
-	@set -e; for t in core input modern layout svg accel studio timer scene v5; do \
+	@set -e; for t in core input modern layout svg accel studio timer scene v5 v6 document; do \
 		$(ROCA) run tests/$$t.rca; echo "$$t OK"; \
 	done
 
+	python3 tests/models.py
+	cp examples/memory.rca build/consumer/memory.rca
+	cd build/consumer && $(ROCA) build memory.rca -o memory && ./memory
+	cd build/consumer && $(ROCA) build memory.rca --freestanding --target arctian-x64 -o memory.o && nm -u memory.o > imports.txt && test ! -s imports.txt
+
 cross: | build
-	$(ROCA) build examples/desktop5.rca --target arctian-arm64 --freestanding -o build/desktop.arm64.o
+	$(ROCA) build examples/desktop6.rca --target arctian-arm64 --freestanding -o build/desktop.arm64.o
 	$(ROCA) build src/lib.rca --target arctian-x64 --freestanding -o build/kora.x64.o
 	$(ROCA) build src/lib.rca --target arctian-arm64 --freestanding -o build/kora.arm64.o
 	$(ROCA) build src/lib.rca --target win-x64 --freestanding -o build/kora.win.obj
@@ -78,3 +83,22 @@ reload-test:
 	xvfb-run -a -s '-screen 0 1024x768x24' python3 tests/reload.py
 capture-reload: | build
 	RECORD=1 xvfb-run -a -s '-screen 0 1024x768x24' python3 tests/reload.py
+
+.PHONY: direct direct-test test-fonts
+direct: | build
+	mkdir -p build/direct
+	cp examples/direct.rca build/direct/main.rca
+	cd build/direct && $(ROCA) install ../.. --local && $(ROCA) build main.rca -o app
+direct-test: direct
+	xvfb-run -a python3 tests/direct.py
+test-fonts: | build
+	python3 tests/fonts.py "$(TTF)" "$(OTF)"
+.PHONY: board
+board: direct
+	cp examples/board.rca build/direct/board.rca
+	cd build/direct && $(ROCA) build board.rca -o board
+.PHONY: board-test idle-test
+board-test: board
+	xvfb-run -a -s '-screen 0 1280x800x24' python3 tests/board.py
+idle-test: direct
+	xvfb-run -a python3 tests/idle.py

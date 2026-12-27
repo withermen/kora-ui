@@ -1,0 +1,14 @@
+import koraui
+import koraui.window
+fn draw(ctx:*u8,ui:*KUi) {
+    let state=ctx as *i64
+    k_rect(ui.screen,0,0,640,400,0x151929)
+    k_label(ui.screen,48,76,"Kora UI 0.6",K_MANROPE30,0xFFFFFF)
+    k_label(ui.screen,48,115,"Roca ile ilk pencere",K_INTER18,0xB3BAD8)
+    if k_button(ui,1,48,270,180,54,"Rengi değiştir",false) { *state=1-*state }
+    k_round(ui.screen,48,150,544,88,18,if *state==0 { 0x927AFF } else { 0x68DABE })
+}
+fn main() -> i64 {
+    mut state:i64=0
+    return k_window("Kora Direct",640,400,&state as *u8,draw)
+}

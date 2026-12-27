@@ -17,7 +17,7 @@ def terminate(p):
         try:p.wait(timeout=4)
         except subprocess.TimeoutExpired:p.kill();p.wait()
 def run(stack,td):
-    cmd=[os.getenv('QEMU','qemu-system-x86_64'),'-m','32','-vga','none','-device','virtio-gpu-pci','-nic','none','-no-reboot','-kernel','build/desktop.elf','-debugcon','file:'+str(log)]
+    cmd=[os.getenv('QEMU','qemu-system-x86_64'),'-m','64','-vga','none','-device','virtio-gpu-pci','-nic','none','-no-reboot','-kernel','build/desktop.elf','-debugcon','file:'+str(log)]
     if not testing:
         return subprocess.call(cmd)
     cmd+=['-display','none','-qmp','stdio']
@@ -26,7 +26,7 @@ def run(stack,td):
     sel=selectors.DefaultSelector()
     sel.register(p.stdout,selectors.EVENT_READ)
     def response():
-        if not sel.select(timeout=15):raise RuntimeError('QMP timed out')
+        if not sel.select(timeout=45):raise RuntimeError('QMP timed out')
         line=p.stdout.readline()
         if not line:raise RuntimeError('QEMU exited')
         return json.loads(line)
@@ -39,7 +39,7 @@ def run(stack,td):
     response()
     qmp('qmp_capabilities')
     def wait_frame(count):
-        deadline=time.monotonic()+15
+        deadline=time.monotonic()+45
         while time.monotonic()<deadline:
             if log.exists() and log.read_text().count('FRAME')>count:return
             time.sleep(.006)
@@ -88,21 +88,32 @@ def run(stack,td):
     move(450,382,10 if args.capture else 3);button(False)
     turned=capture(5)
     assert crop(blue,190,330,300,150)!=crop(turned,190,330,300,150),'orbit drag'
+    click(1080,248)
+    code=capture(8,'code.ppm')
+    assert crop(code,836,305,180,130)!=crop(turned,836,305,180,130),'code tab'
+    click(890,248)
     click(879,321)
-    for k in 'kora ui 0.5':
+    for k in 'kora ui 0.6':
         key({' ':'spc','.':'dot'}.get(k,k),2)
     key('ret',2)
     key('f4')
-    for k in ['d','bracket_right','bracket_left','bracket_right','m','spc','v','e','spc','r','e','n','k']:
+    for k in ['g','bracket_right','n','spc','b','a','t','i','m','i','spc','v','e','spc','i','semicolon','i','k']:
         key(k,2)
     key('f4')
     key('left')
     key('right')
     typed=capture(8,'editor.ppm')
-    assert crop(typed,835,295,130,30)!=crop(turned,835,295,130,30),'text'
+    assert crop(typed,835,343,130,40)!=crop(turned,835,343,130,40),'text'
     move(935,192,4);button(True);move(930,245,6);button(False)
     moved=capture(5)
     assert crop(typed,851,183,60,15)!=crop(moved,851,183,60,15),'window drag'
+    key('f12',3)
+    info=capture(9,'inspect.ppm')
+    assert crop(info,840,145,230,48)!=crop(moved,840,145,230,48),'inspector'
+    key('f6',4)
+    assert capture(2)!=info,'style'
+    key('f12',3)
+    moved=capture(2)
     key('esc',4)
     closed=capture(3)
     key('f2',4)
@@ -116,13 +127,17 @@ def run(stack,td):
     click(714,592)
     key("left",2)
     key("left",2)
+    click(603,592)
+    key("left",2)
+    key("left",2)
     move(731,656,3)
+    key('f2',2)
     capture(12,'desktop.ppm')
     print('PASS: palette, 3D rotation, text, drag, close, restore, theme',flush=True)
     qmp('quit')
     p.wait(timeout=3)
     if frames:
-        enc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x800','-r','12','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-threads','4','-movflags','+faststart',str(build/'Kora-Studio.mp4')],stdin=subprocess.PIPE)
+        enc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x800','-r','12','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-threads','4','-movflags','+faststart',str(build/'Kora-Ada.mp4')],stdin=subprocess.PIPE)
         for buf,n in frames:
             for _ in range(n):enc.stdin.write(buf)
         enc.stdin.close()

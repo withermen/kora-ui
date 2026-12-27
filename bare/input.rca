@@ -47,13 +47,19 @@ fn keycode(m:*Pointer,v:i64) -> i64 {
     if m.extended {
         m.extended=false
         if v==83 { return 127 }
-        if v==75 { return K_LEFT }
-        if v==77 { return K_RIGHT }
+        if v==75 { return if m.shift { 512 } else { K_LEFT } }
+        if v==77 { return if m.shift { 513 } else { K_RIGHT } }
         return 0
     }
     if v==29 { m.ctrl=true; return 0 }
     if v==157 { m.ctrl=false; return 0 }
     if v==62 { m.tr=not m.tr; return 303 }
+    if v==88 { return 312 }
+    if v==64 { return 306 }
+    if m.ctrl and v==46 { return 3 }
+    if m.ctrl and v==45 { return 24 }
+    if m.ctrl and v==47 { return 22 }
+    if m.ctrl and v==21 { return 25 }
     if m.ctrl and v==30 { return 1 }
     if m.ctrl and v==44 { return 26 }
     if m.tr {

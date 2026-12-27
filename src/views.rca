@@ -1,0 +1,127 @@
+import workspace
+pub const K_ROW:i64=0
+pub const K_COLUMN:i64=1
+pub const K_LABEL:i64=2
+pub const K_ACTION:i64=3
+pub struct KNode {
+    pub kind:i64
+    pub id:i64
+    pub text:*u8
+    pub box:KBox
+    pub style:KStyle
+    // Cast after KNode is defined so Roca 0.1 computes the complete stride.
+    pub children:*u8
+    pub count:i64
+}
+pub fn k_node(n:*KNode,kind:i64,id:i64,text:*u8,children:*KNode,count:i64) {
+    n.kind=kind; n.id=id; n.text=text; n.children=children as *u8; n.count=count
+    k_style(&n.style)
+    n.style.column=kind==K_COLUMN
+    n.style.grow=1; n.style.gap=12; n.style.pad=12
+}
+fn arrange(n:*KNode,depth:i64) -> bool {
+    if depth>16 or n.count<0 or n.count>32 { return false }
+    if n.count==0 { return true }
+    if n.children==null { return false }
+    let kids=n.children as *KNode
+    mut styles:[32]KStyle; mut boxes:[32]KBox
+    for i in 0..n.count { let kid=&kids[i]; styles[i]=kid.style }
+    if not k_layout(&n.box,&n.style,&styles[0],&boxes[0],n.count) { return false }
+    for i in 0..n.count {
+        let kid=&kids[i]
+        k_box(&kid.box,boxes[i].x,boxes[i].y,boxes[i].w,boxes[i].h)
+        if not arrange(kid,depth+1) { return false }
+    }
+    return true
+}
+fn node_paint(ui:*KUi,n:*KNode) -> i64 {
+    let b=&n.box
+    if n.kind==K_LABEL {
+        k_label(ui.screen,b.x,b.y+b.h/2+6,n.text,n.style.face,n.style.color)
+    } elif n.kind==K_ACTION {
+        if k_button(ui,n.id,b.x,b.y,b.w,b.h,n.text,false) { return n.id }
+    } else {
+        k_panel(ui.screen,&n.style,b.x,b.y,b.w,b.h)
+        mut order:[32]i64
+        let kids=n.children as *KNode
+        for i in 0..n.count {
+            mut j=i
+            while j>0 and kids[order[j-1]].style.z>kids[i].style.z {
+                order[j]=order[j-1]; j-=1
+            }
+            order[j]=i
+        }
+        mut action:i64=0
+        for i in 0..n.count {
+            let clicked=node_paint(ui,&kids[order[i]])
+            if clicked>0 { action=clicked }
+        }
+        return action
+    }
+    return 0
+}
+pub fn k_view(ui:*KUi,n:*KNode,b:*KBox) -> i64 {
+    k_box(&n.box,b.x,b.y,b.w,b.h)
+    if not arrange(n,0) { return -1 }
+    return node_paint(ui,n)
+}
+pub fn k_edit_key(e:*KEdit,key:i64) {
+    if key==1 { k_select_all(e) }
+    elif key==3 { k_copy(e) }
+    elif key==24 { k_copy(e); if e.anchor!=e.cursor { k_delete(e,true) } }
+    elif key==22 { k_paste(e) }
+    elif key==26 { k_undo(e) }
+    elif key==25 { k_redo(e) }
+    elif key==8 or key==127 { k_delete(e,key==8) }
+    elif key==K_LEFT or key==K_RIGHT or key==512 or key==513 {
+        k_move(e,if key==K_LEFT or key==512 { -1 } else { 1 },key>=512)
+    } elif key==13 { k_insert(e,10) }
+    elif key>=32 and key<=126 { k_insert(e,key) }
+    elif key>=4096 and (key<65000 or key>65535) { k_insert(e,key-4096) }
+}
+// Lightweight Markdown/source editor. Selection and wrap respect UTF-8.
+pub fn k_editor(s:*KSurface,b:*KBox,e:*KEdit,focus:bool,markdown:bool,ink:i64) {
+    let left=s.left; let right=s.right; let top=s.top; let bottom=s.bottom
+    s.left=k_clamp(b.x,left,right); s.right=k_clamp(b.x+b.w,s.left,right)
+    s.top=k_clamp(b.y,top,bottom); s.bottom=k_clamp(b.y+b.h,s.top,bottom)
+    mut scroll:i64=0
+    for pass in 0..2 {
+        mut pos:i64=0; mut row:i64=0; mut pen:i64=0
+        mut glyph:[5]u8
+        mut mode:i64=0; mut until:i64=0
+        while pos<=e.size {
+            let start=pos
+            let cp=if start<e.size { k_codepoint(&e.text[0],&pos) } else { 0 }
+            for j in 0..pos-start { glyph[j]=e.text[start+j] }
+            glyph[pos-start]=0
+            if pen==0 and markdown and cp==35 { mode=1 }
+            if not markdown and cp==47 and e.text[pos]==47 { mode=2 }
+            if cp==34 or (markdown and cp==96) { mode=if mode==3 { 0 } else { 3 } }
+            if mode==4 and start>=until { mode=0 }
+            if not markdown and start>=until and cp>=97 and cp<=122 {
+                until=start
+                while e.text[until]>=97 and e.text[until]<=122 { until+=1 }
+                if mode==0 and (k_eq(&e.text[0],start,until,"fn") or k_eq(&e.text[0],start,until,"let") or k_eq(&e.text[0],start,until,"return") or k_eq(&e.text[0],start,until,"import")) { mode=4 }
+            }
+            if mode==4 and start>=until { mode=0 }
+            let face=if mode==1 { K_MANROPE18 } else { K_INTER16 }
+            let w=if cp==10 { 0 } else { k_width(&glyph[0],face) }
+            if pen+w>b.w-4 { row+=1; pen=0 }
+            if pass==0 and start==e.cursor { scroll=k_clamp(row-b.h/29+1,0,4096); break }
+            if pass==1 and row>=scroll {
+                if row>=scroll+b.h/29 { break }
+                let x=b.x+2+pen; let y=b.y+(row-scroll)*29
+                if focus and ((start>=e.anchor and start<e.cursor) or (start>=e.cursor and start<e.anchor)) { k_rect(s,x,y,w,23,0xA2EED6) }
+                mut color=ink
+                if mode==1 or mode==4 { color=0x7655BC }
+                if mode==2 or mode==3 { color=0x137565 }
+                if mode==0 and not markdown and cp>=48 and cp<=57 { color=0xC55B3C }
+                if cp>10 { k_label(s,x,y+18,&glyph[0],face,color) }
+                if focus and start==e.cursor { k_rect(s,x-1,y,2,22,0x147763) }
+            }
+            if cp==0 { break }
+            if cp==10 { row+=1; pen=0; mode=0 } else { pen+=w }
+        }
+    }
+    s.left=left; s.top=top; s.right=right; s.bottom=bottom
+}

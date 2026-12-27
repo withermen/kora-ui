@@ -1,0 +1,64 @@
+import typography
+pub struct KStats {
+    pub started:i64
+    pub elapsed:i64
+    pub frames:i64
+    pub duplicates:i64
+    pub bytes:i64
+    pub high:i64
+    pub balance:i64
+    pub faults:i64
+    pub busy:i64
+    pub span:i64
+}
+pub fn k_stats(t:*KStats,us:i64) {
+    t.started=us; t.elapsed=0; t.frames=0; t.duplicates=0; t.bytes=0
+    t.high=0; t.balance=0; t.faults=0; t.busy=0; t.span=0
+}
+// Instrument allocations explicitly. Check balance at the end of a scope.
+pub fn k_account(t:*KStats,bytes:i64) {
+    if bytes==0 { return }
+    if bytes<0 and (t.balance==0 or t.bytes+bytes<0) { t.faults+=1; return }
+    t.balance+=if bytes>0 { 1 } else { -1 }
+    t.bytes+=bytes
+    if t.bytes>t.high { t.high=t.bytes }
+}
+pub fn k_unbalanced(t:*KStats) -> bool { return t.balance!=0 or t.bytes!=0 or t.faults!=0 }
+pub fn k_record(t:*KStats,begin:i64,end:i64,changed:bool) {
+    if begin<t.started or end<begin { return }
+    t.frames+=1; t.elapsed=end-begin; t.busy+=t.elapsed; t.span=end-t.started
+    if not changed { t.duplicates+=1 }
+}
+pub fn k_number(s:*KSurface,x:i64,y:i64,n:i64,color:i64) {
+    mut chars:[24]u8
+    mut i:i64=22; chars[23]=0
+    mut v=n
+    while true {
+        chars[i]=(48+v%10) as u8
+        v=v/10
+        if v==0 { break }
+        i-=1
+    }
+    k_label(s,x,y,&chars[i],K_INTER16,color)
+}
+pub fn k_inspector(s:*KSurface,t:*KStats,selected:*u8,triangles:i64,accent:i64) {
+    let shift=k_clamp(1280-s.width,0,800)
+    k_shadow(s,812-shift,133,394,462,22,50,0x0C0C20,142)
+    k_round(s,812-shift,118,394,462,22,0x191D32)
+    k_label(s,837-shift,161,"Kora DevTools",K_MANROPE22,0xFFFFFF)
+    k_label(s,1144-shift,159,"F12",K_INTER16,0xADAAC3)
+    k_round(s,834-shift,186,350,45,10,0x292E49)
+    k_label(s,850-shift,215,selected,K_MANROPE18,accent)
+    mut names:[7]*u8
+    names[0]="Kare"; names[1]="Ortalama FPS"; names[2]="Son çizim (us)"; names[3]="Çizim süresi (%)"
+    names[4]="Tamponlar (KiB)"; names[5]="Üçgen"; names[6]="Değişmeyen kare"
+    mut numbers:[7]i64
+    numbers[0]=t.frames; numbers[1]=t.frames*1000000/(t.span+1); numbers[2]=t.elapsed
+    numbers[3]=t.busy*100/(t.span+1); numbers[4]=t.bytes/1024; numbers[5]=triangles; numbers[6]=t.duplicates
+    for i in 0..7 {
+        k_label(s,840-shift,268+36*i,names[i],K_INTER16,0xC3C7DD)
+        k_number(s,1074-shift,268+36*i,numbers[i],0xFFFFFF)
+    }
+    k_rect(s,839-shift,508,339,1,0x444862)
+    k_label(s,840-shift,548,if triangles>0 { "F6   Vurgu rengini değiştir" } else { "F12   Paneli kapat" },K_INTER16,accent)
+}

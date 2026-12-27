@@ -1,0 +1,25 @@
+{
+  "file_bytes": 773320,
+  "samples": [
+    {
+      "cpu_pct": 0.0,
+      "pss_mib": 2.016
+    },
+    {
+      "cpu_pct": 0.0,
+      "pss_mib": 2.016
+    },
+    {
+      "cpu_pct": 0.0,
+      "pss_mib": 2.016
+    },
+    {
+      "cpu_pct": 0.0,
+      "pss_mib": 2.016
+    },
+    {
+      "cpu_pct": 0.0,
+      "pss_mib": 2.016
+    }
+  ]
+}

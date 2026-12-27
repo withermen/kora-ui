@@ -1,0 +1,85 @@
+// The caller keeps original and append storage alive. Edits use byte offsets.
+pub struct KPiece {
+    pub source:*u8
+    pub length:i64
+}
+pub struct KDocument {
+    pub parts:[1024]KPiece
+    pub count:i64
+    pub length:i64
+    add:*u8
+    cap:i64
+    used:i64
+}
+pub fn k_document(d:*KDocument,original:*u8,size:i64,extra:*u8,capacity:i64) -> bool {
+    if size<0 or capacity<0 or (original==null and size>0) or extra==null { return false }
+    d.parts[0].source=original; d.parts[0].length=size
+    d.length=size; d.count=if size>0 { 1 } else { 0 }
+    d.add=extra; d.used=0; d.cap=capacity
+    return true
+}
+pub fn k_slice(d:*KDocument,offset:i64,dst:*u8,n:i64) -> i64 {
+    if offset<0 or offset>d.length or dst==null or n<0 { return -1 }
+    mut start=offset; mut done:i64=0
+    for i in 0..d.count {
+        let p=&d.parts[i]
+        if start>=p.length { start-=p.length; continue }
+        mut len=p.length-start
+        if len>n-done { len=n-done }
+        for j in 0..len { dst[done+j]=p.source[start+j] }
+        done+=len; start=0
+        if done==n { break }
+    }
+    return done
+}
+fn split_at(d:*KDocument,pos:i64) -> i64 {
+    mut x=pos
+    for i in 0..d.count {
+        if x==0 { return i }
+        let p=&d.parts[i]
+        if x<p.length {
+            mut j=d.count
+            while j>i+1 { d.parts[j]=d.parts[j-1]; j-=1 }
+            d.parts[i+1].source=&p.source[x]; d.parts[i+1].length=p.length-x
+            p.length=x; d.count+=1
+            return i+1
+        }
+        x-=p.length
+    }
+    return d.count
+}
+pub fn k_splice(d:*KDocument,pos:i64,cut:i64,bytes:*u8,n:i64) -> bool {
+    if pos<0 or pos>d.length or cut<0 or cut>d.length-pos or n<0 or n>d.cap-d.used { return false }
+    if (n>0 and bytes==null) or d.count>1021 { return false }
+    let a=split_at(d,pos)
+    let b=split_at(d,pos+cut)
+    if b>a {
+        for i in b..d.count { d.parts[i-b+a]=d.parts[i] }
+        d.count-=b-a
+    }
+    if n>0 {
+        mut j=d.count
+        while j>a { d.parts[j]=d.parts[j-1]; j-=1 }
+        for i in 0..n { d.add[d.used+i]=bytes[i] }
+        d.parts[a].source=&d.add[d.used]; d.parts[a].length=n
+        d.used+=n; d.count+=1
+        if a>0 and (&d.parts[a-1].source[d.parts[a-1].length])==d.parts[a].source {
+            d.parts[a-1].length+=n
+            for i in a+1..d.count { d.parts[i-1]=d.parts[i] }
+            d.count-=1
+        }
+    }
+    d.length+=n-cut
+    return true
+}
+// Strictly increasing positions refer to the original pre-edit document.
+pub fn k_multi(d:*KDocument,positions:*i64,count:i64,bytes:*u8,n:i64) -> bool {
+    if positions==null or bytes==null or n<1 or count<1 or count>128 { return false }
+    if d.count+2*count>1021 or n>(d.cap-d.used)/count { return false }
+    for i in 0..count {
+        if positions[i]<0 or positions[i]>d.length or (i>0 and positions[i-1]>=positions[i]) { return false }
+    }
+    mut j=count
+    while j>0 { j-=1; if not k_splice(d,positions[j],0,bytes,n) { return false } }
+    return true
+}

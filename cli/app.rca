@@ -13,7 +13,7 @@ fn component(ctx:*u8,slot:i64) {
     if slot==0 {
         k_rect(s,0,0,800,500,0x121424)
         k_label(s,64,88,"Kora Studio",K_MANROPE30,0xF5F4FF)
-        k_label(s,64,127,"Roca   /   0.5.0",K_INTER18,0xAEA9D2)
+        k_label(s,64,127,"Roca   /   0.6.0",K_INTER18,0xAEA9D2)
         k_label(s,64,434,"Rengi değiştirmek için tıkla",K_INTER18,0xAAAACC)
     } else {
         let selected=k_read(&m.tree,&m.selected)

@@ -1,0 +1,151 @@
+// Optional Linux/glibc X11 host. Never imported by the freestanding entry.
+import lib
+extern "C" fn dlopen(name:*u8,mode:i32) -> *u8
+extern "C" fn dlsym(h:*u8,name:*u8) -> *u8
+extern "C" fn dlclose(h:*u8) -> i32
+extern "C" fn calloc(n:u64,size:u64) -> *u8
+extern "C" fn free(p:*u8)
+pub type KWindowDraw=fn(*u8,*KUi)
+type TXOpenDisplay=fn(*u8) -> *u8
+type TXCloseDisplay=fn(*u8) -> i32
+type TXDefaultScreen=fn(*u8) -> i32
+type TXDefaultRootWindow=fn(*u8) -> u64
+type TXDefaultVisual=fn(*u8,i32) -> *u8
+type TXDefaultDepth=fn(*u8,i32) -> i32
+type TXDefaultGC=fn(*u8,i32) -> *u8
+type TXCreateSimpleWindow=fn(*u8,u64,i32,i32,u32,u32,u32,u64,u64) -> u64
+type TXSelectInput=fn(*u8,u64,i64) -> i32
+type TXStoreName=fn(*u8,u64,*u8) -> i32
+type TXInternAtom=fn(*u8,*u8,i32) -> u64
+type TXSetWMProtocols=fn(*u8,u64,*u64,i32) -> i32
+type TXMapWindow=fn(*u8,u64) -> i32
+type TXDestroyWindow=fn(*u8,u64) -> i32
+type TXCreateImage=fn(*u8,*u8,u32,i32,i32,*u8,u32,u32,i32,i32) -> *u8
+type TXPutImage=fn(*u8,u64,*u8,*u8,i32,i32,i32,i32,u32,u32) -> i32
+type TXDestroyImage=fn(*u8) -> i32
+type TXFlush=fn(*u8) -> i32
+type TXNextEvent=fn(*u8,*u64) -> i32
+type TXLookupKeysym=fn(*u64,i32) -> u64
+pub fn k_window(title:*u8,width:i64,height:i64,ctx:*u8,draw:KWindowDraw) -> i64 {
+    if width<1 or height<1 or width>8192 or height>8192 { return 1 }
+    let lib=dlopen("libX11.so.6",2)
+    if lib==null { return 2 }
+    defer dlclose(lib)
+    let sym_opendisplay=dlsym(lib,"XOpenDisplay")
+    if sym_opendisplay==null { return 3 }
+    let x_opendisplay=sym_opendisplay as TXOpenDisplay
+    let sym_closedisplay=dlsym(lib,"XCloseDisplay")
+    if sym_closedisplay==null { return 3 }
+    let x_closedisplay=sym_closedisplay as TXCloseDisplay
+    let sym_defaultscreen=dlsym(lib,"XDefaultScreen")
+    if sym_defaultscreen==null { return 3 }
+    let x_defaultscreen=sym_defaultscreen as TXDefaultScreen
+    let sym_defaultrootwindow=dlsym(lib,"XDefaultRootWindow")
+    if sym_defaultrootwindow==null { return 3 }
+    let x_defaultrootwindow=sym_defaultrootwindow as TXDefaultRootWindow
+    let sym_defaultvisual=dlsym(lib,"XDefaultVisual")
+    if sym_defaultvisual==null { return 3 }
+    let x_defaultvisual=sym_defaultvisual as TXDefaultVisual
+    let sym_defaultdepth=dlsym(lib,"XDefaultDepth")
+    if sym_defaultdepth==null { return 3 }
+    let x_defaultdepth=sym_defaultdepth as TXDefaultDepth
+    let sym_defaultgc=dlsym(lib,"XDefaultGC")
+    if sym_defaultgc==null { return 3 }
+    let x_defaultgc=sym_defaultgc as TXDefaultGC
+    let sym_createsimplewindow=dlsym(lib,"XCreateSimpleWindow")
+    if sym_createsimplewindow==null { return 3 }
+    let x_createsimplewindow=sym_createsimplewindow as TXCreateSimpleWindow
+    let sym_selectinput=dlsym(lib,"XSelectInput")
+    if sym_selectinput==null { return 3 }
+    let x_selectinput=sym_selectinput as TXSelectInput
+    let sym_storename=dlsym(lib,"XStoreName")
+    if sym_storename==null { return 3 }
+    let x_storename=sym_storename as TXStoreName
+    let sym_internatom=dlsym(lib,"XInternAtom")
+    if sym_internatom==null { return 3 }
+    let x_internatom=sym_internatom as TXInternAtom
+    let sym_setwmprotocols=dlsym(lib,"XSetWMProtocols")
+    if sym_setwmprotocols==null { return 3 }
+    let x_setwmprotocols=sym_setwmprotocols as TXSetWMProtocols
+    let sym_mapwindow=dlsym(lib,"XMapWindow")
+    if sym_mapwindow==null { return 3 }
+    let x_mapwindow=sym_mapwindow as TXMapWindow
+    let sym_destroywindow=dlsym(lib,"XDestroyWindow")
+    if sym_destroywindow==null { return 3 }
+    let x_destroywindow=sym_destroywindow as TXDestroyWindow
+    let sym_createimage=dlsym(lib,"XCreateImage")
+    if sym_createimage==null { return 3 }
+    let x_createimage=sym_createimage as TXCreateImage
+    let sym_putimage=dlsym(lib,"XPutImage")
+    if sym_putimage==null { return 3 }
+    let x_putimage=sym_putimage as TXPutImage
+    let sym_destroyimage=dlsym(lib,"XDestroyImage")
+    if sym_destroyimage==null { return 3 }
+    let x_destroyimage=sym_destroyimage as TXDestroyImage
+    let sym_flush=dlsym(lib,"XFlush")
+    if sym_flush==null { return 3 }
+    let x_flush=sym_flush as TXFlush
+    let sym_nextevent=dlsym(lib,"XNextEvent")
+    if sym_nextevent==null { return 3 }
+    let x_nextevent=sym_nextevent as TXNextEvent
+    let sym_lookupkeysym=dlsym(lib,"XLookupKeysym")
+    if sym_lookupkeysym==null { return 3 }
+    let x_lookupkeysym=sym_lookupkeysym as TXLookupKeysym
+    let d=x_opendisplay(null)
+    if d==null { return 4 }
+    defer x_closedisplay(d)
+    let n=x_defaultscreen(d)
+    if x_defaultdepth(d,n)!=24 { return 5 }
+    let w=x_createsimplewindow(d,x_defaultrootwindow(d),0,0,width as u32,height as u32,0,0,0)
+    defer x_destroywindow(d,w)
+    x_storename(d,w,title)
+    mut close=x_internatom(d,"WM_DELETE_WINDOW",0)
+    x_setwmprotocols(d,w,&close,1)
+    x_selectinput(d,w,32845)
+    let p=calloc((width*height) as u64,4)
+    if p==null { return 6 }
+    let im=x_createimage(d,x_defaultvisual(d,n),24,2,0,p,width as u32,height as u32,32,(width*4) as i32)
+    if im==null { free(p); return 7 }
+    defer x_destroyimage(im)
+    mut s:KSurface
+    if not k_surface(&s,p as *u32,width*height,width,height,width) { return 8 }
+    mut ui:KUi
+    k_init(&ui)
+    mut ev:[24]u64
+    mut mx:i64=0; mut my:i64=0; mut down=false
+    x_mapwindow(d,w)
+    while true {
+        x_nextevent(d,&ev[0])
+        let kind=ev[0]&0xFFFFFFFF
+        mut key:i64=0
+        if kind==33 and ev[7]==close { break }
+        if kind==2 {
+            key=x_lookupkeysym(&ev[0],0) as i64
+            let state=ev[10]&0xFFFFFFFF
+            if (state&1)!=0 and key>=32 and key<=126 { key=x_lookupkeysym(&ev[0],1) as i64 }
+            if (state&4)!=0 and key>=97 and key<=122 { key-=96 }
+            if key==65361 { key=if (state&1)==0 { K_LEFT } else { 512 } }
+            if key==65363 { key=if (state&1)==0 { K_RIGHT } else { 513 } }
+            if key==65535 { key=127 }
+            if key>=0x01000000 and key<=0x0110FFFF { key=key-0x01000000+4096 }
+            if key==65307 { break }
+            if key==65293 { key=13 }
+            if key==65289 { key=9 }
+            if key==65288 { key=8 }
+        } elif kind>=4 and kind<=6 {
+            let coords=(&ev[8]) as *i32
+            mx=coords[0] as i64; my=coords[1] as i64
+            if kind!=6 {
+                let button=(ev[10]>>32)&0xFFFFFFFF
+                if button==1 { down=kind==4 }
+                if button==3 and kind==4 { key=514 }
+            }
+        } elif kind!=12 { continue }
+        k_begin(&ui,&s,mx,my,down,key)
+        draw(ctx,&ui)
+        k_end(&ui)
+        x_putimage(d,w,x_defaultgc(d,n),im,0,0,0,0,width as u32,height as u32)
+        x_flush(d)
+    }
+    return 0
+}

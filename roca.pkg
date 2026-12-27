@@ -1,5 +1,5 @@
 name = "koraui"
-version = "0.5.0"
+version = "0.6.0"
 kind = "lib"
 freestanding = true
 entry = "src/lib.rca"

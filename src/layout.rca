@@ -1,0 +1,169 @@
+import flex
+fn prefix(s:*u8,i:i64,word:*u8) -> bool {
+    mut n:i64=0
+    while word[n]!=0 {
+        if s[i+n]!=word[n] { return false }
+        n+=1
+    }
+    return true
+}
+// Resolve root tokens and single-level media blocks before applying the cascade.
+pub fn k_responsive(st:*KStyle,s:*u8,selector:*u8,width:i64) -> bool {
+    if s==null or width<0 { return false }
+    mut output:[8193]u8
+    mut names:[32]i64; mut lengths:[32]i64
+    mut starts:[32]i64; mut ends:[32]i64
+    mut n:i64=0; mut i:i64=0; mut used:i64=0; mut depth:i64=0
+    mut media=false; mut active=true
+    while s[i]!=0 {
+        if depth==0 and prefix(s,i,":root") {
+            if media { return false }
+            i=k_skip(s,i+5)
+            if s[i]!=123 { return false }
+            i=k_skip(s,i+1)
+            while s[i]!=125 {
+                if n>=32 or not prefix(s,i,"--") { return false }
+                names[n]=i
+                while s[i]!=0 and s[i]!=58 and not k_space(s[i]) { i+=1 }
+                lengths[n]=i-names[n]; i=k_skip(s,i)
+                if s[i]!=58 { return false }
+                i=k_skip(s,i+1); starts[n]=i
+                while s[i]!=0 and s[i]!=59 and s[i]!=125 and not k_space(s[i]) { i+=1 }
+                ends[n]=i
+                if i==starts[n] { return false }
+                n+=1; i=k_skip(s,i)
+                if s[i]==59 { i=k_skip(s,i+1) }
+            }
+            i+=1; continue
+        }
+        if depth==0 and prefix(s,i,"@media") {
+            if media { return false }
+            i=k_skip(s,i+6)
+            if s[i]!=40 { return false }
+            i=k_skip(s,i+1)
+            let min=prefix(s,i,"min-width:")
+            if not min and not prefix(s,i,"max-width:") { return false }
+            i=k_skip(s,i+10)
+            mut limit:i64=0
+            if s[i]<48 or s[i]>57 { return false }
+            while s[i]>=48 and s[i]<=57 {
+                if limit>1000000 { return false }
+                limit=limit*10+(s[i] as i64)-48; i+=1
+            }
+            if prefix(s,i,"px") { i+=2 }
+            i=k_skip(s,i)
+            if s[i]!=41 { return false }
+            i=k_skip(s,i+1)
+            if s[i]!=123 { return false }
+            media=true; active=if min { width>=limit } else { width<=limit }
+            i+=1; continue
+        }
+        if s[i]==125 and depth==0 and media { media=false; active=true; i+=1; continue }
+        if s[i]==123 { depth+=1 }
+        if s[i]==125 { depth-=1 }
+        if depth<0 or depth>1 { return false }
+        if not active { i+=1; continue }
+        if prefix(s,i,"var(") {
+            let a=i+4; i=a
+            while s[i]!=0 and s[i]!=41 { i+=1 }
+            if s[i]!=41 { return false }
+            mut matchId:i64= -1
+            for j in 0..n {
+                if lengths[j]!=i-a { continue }
+                mut ok=true
+                for k in 0..i-a { if s[a+k]!=s[names[j]+k] { ok=false } }
+                if ok { matchId=j }
+            }
+            if matchId<0 { return false }
+            for j in starts[matchId]..ends[matchId] {
+                if used>=8192 { return false }
+                output[used]=s[j]; used+=1
+            }
+        } else {
+            if used>=8192 { return false }
+            output[used]=s[i]; used+=1
+        }
+        i+=1
+    }
+    if media or depth!=0 { return false }
+    output[used]=0
+    return k_css(st,&output[0],selector)
+}
+pub fn k_layout(parent:*KBox,st:*KStyle,items:*KStyle,boxes:*KBox,n:i64) -> bool {
+    if n<1 or n>1024 or st.pad<0 or st.gap<0 or boxes==null { return false }
+    let w=parent.w-2*st.pad
+    let h=parent.h-2*st.pad
+    if w<=0 or h<=0 { return false }
+    if st.grid {
+        let col=st.columns
+        if col<1 or col>1024 { return false }
+        let rows=(n+col-1)/col
+        let a=w-(col-1)*st.gap
+        let b=h-(rows-1)*st.gap
+        if a<col or b<rows { return false }
+        for i in 0..n {
+            let x=i%col; let y=i/col
+            k_box(&boxes[i],parent.x+st.pad+x*st.gap+a*x/col,parent.y+st.pad+y*st.gap+b*y/rows,
+                (x+1)*a/col-x*a/col,(y+1)*b/rows-y*b/rows)
+        }
+        return true
+    }
+    if not st.wrap { return k_flex(parent,st,items,boxes,n) }
+    if items==null { return false }
+    let limit=if st.column { h } else { w }
+    mut line:KStyle; line=*st; line.pad=0
+    mut offset:i64=0; mut i:i64=0
+    while i<n {
+        let first=i
+        mut size:i64=0; mut thickness:i64=1
+        while i<n {
+            let extra=items[i].basis+if first==i { 0 } else { st.gap }
+            if i>first and size+extra>limit { break }
+            size+=extra
+            if items[i].cross>thickness { thickness=items[i].cross }
+            i+=1
+        }
+        mut block:KBox
+        if st.column {
+            if offset+thickness>w { return false }
+            k_box(&block,parent.x+st.pad+offset,parent.y+st.pad,thickness,h)
+        } else {
+            if offset+thickness>h { return false }
+            k_box(&block,parent.x+st.pad,parent.y+st.pad+offset,w,thickness)
+        }
+        if not k_flex(&block,&line,&items[first],&boxes[first],i-first) { return false }
+        offset+=thickness+st.gap
+    }
+    return true
+}
+// Stable painter order for overlapping siblings.
+pub fn k_layers(styles:*KStyle,order:*i64,n:i64) {
+    for i in 0..n {
+        mut j=i
+        while j>0 and styles[order[j-1]].z>styles[i].z { order[j]=order[j-1]; j-=1 }
+        order[j]=i
+    }
+}
+pub fn k_backdrop(s:*KSurface,filtered:*KSurface,scratch:*KSurface,b:*KBox,st:*KStyle) -> bool {
+    if st.blur==0 { k_panel(s,st,b.x,b.y,b.w,b.h); return true }
+    if not k_blur(s,filtered,scratch,st.blur) { return false }
+    k_glass(s,filtered,b.x,b.y,b.w,b.h,st.radius,st.bg,st.opacity)
+    return true
+}
+pub fn k_gradient(s:*KSurface,b:*KBox,kind:i64,a:i64,c:i64) {
+    if b.w<1 or b.h<1 { return }
+    for y in k_clamp(b.y,s.top,s.bottom)..k_clamp(b.y+b.h,s.top,s.bottom) {
+        for x in k_clamp(b.x,s.left,s.right)..k_clamp(b.x+b.w,s.left,s.right) {
+            let dx=(x-b.x)*512/b.w-256; let dy=(y-b.y)*512/b.h-256
+            mut t=(dy+256)/2
+            if kind==1 { t=(dx*dx+dy*dy)/256 }
+            if kind==2 {
+                let u=if dx<0 { -dx } else { dx }; let v=if dy<0 { -dy } else { dy }
+                t=64*v/(u+v+1)
+                if dx<0 { t=128-t }
+                if dy<0 { t=256-t }
+            }
+            s.pixels[y*s.stride+x]=(0xFF000000|k_mix(a,c,t)) as u32
+        }
+    }
+}

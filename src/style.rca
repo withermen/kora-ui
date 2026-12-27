@@ -15,6 +15,11 @@ pub struct KStyle {
     pub grow: i64
     pub shrink: i64
     pub cross: i64
+    pub z:i64
+    pub grid:bool
+    pub columns:i64
+    pub wrap:bool
+    pub blur:i64
 }
 
 pub fn k_style(st: *KStyle) {
@@ -32,6 +37,7 @@ pub fn k_style(st: *KStyle) {
     st.grow = 0
     st.shrink = 1
     st.cross = 0
+    st.grid=false; st.z=0; st.columns=1; st.wrap=false; st.blur=0
 }
 
 pub fn k_space(c: u8) -> bool {
@@ -83,7 +89,11 @@ fn css_property(st: *KStyle, s: *u8, i: i64, j: i64, a: i64, b: i64) -> bool {
         if c < 0 { return false }
         if k_eq(s,i,j,"color") { st.color = c } else { st.bg = c }
     } elif k_eq(s,i,j,"display") {
-        return k_eq(s,a,b,"flex")
+        st.grid=k_eq(s,a,b,"grid")
+        return st.grid or k_eq(s,a,b,"flex")
+    } elif k_eq(s,i,j,"flex-wrap") {
+        st.wrap=k_eq(s,a,b,"wrap")
+        return st.wrap or k_eq(s,a,b,"nowrap")
     } elif k_eq(s,i,j,"flex-direction") {
         st.column = k_eq(s,a,b,"column")
         return st.column or k_eq(s,a,b,"row")
@@ -113,6 +123,9 @@ fn css_property(st: *KStyle, s: *u8, i: i64, j: i64, a: i64, b: i64) -> bool {
         elif k_eq(s,i,j,"flex-basis") { st.basis = v }
         elif k_eq(s,i,j,"flex-grow") { st.grow = v }
         elif k_eq(s,i,j,"flex-shrink") { st.shrink = v }
+        elif k_eq(s,i,j,"grid-columns") and v>0 and v<=1024 { st.columns=v }
+        elif k_eq(s,i,j,"z-index") { st.z=v }
+        elif k_eq(s,i,j,"backdrop-blur") and v<=128 { st.blur=v }
         elif k_eq(s,i,j,"cross-size") { st.cross = v }
         else { return false }
     }

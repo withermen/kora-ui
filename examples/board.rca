@@ -1,0 +1,131 @@
+// Standalone project example. Try dragging tabs and the splitter, or press F12.
+import koraui
+import koraui.window
+struct Board {
+    split:i64
+    current:i64
+    names:[3]*u8
+    nav:[5]*u8
+    levels:[5]i64
+    expanded:[5]u8
+    selected:i64
+    drag:KDrag
+    edit:KEdit
+    open:bool
+    menu:bool
+    filter:KEdit
+    inspect:bool
+    stats:KStats
+    palette:[3]*u8
+    scroll:i64
+}
+extern "C" fn clock_gettime(which:i32,times:*i64) -> i32
+fn now_us() -> i64 {
+    mut t:[2]i64
+    clock_gettime(1,&t[0])
+    return t[0]*1000000+t[1]/1000
+}
+fn grid_cell(ctx:*u8,s:*KSurface,b:*KBox,row:i64,col:i64) {
+    k_rect(s,b.x,b.y,b.w,b.h-1,if row%2==1 { 0xECECF9 } else { 0xF6F6FF })
+    if col==0 { k_number(s,b.x+15,b.y+25,row+1,0x483288) }
+    if col==1 { k_label(s,b.x+8,b.y+25,if row%2==0 { "Tasarım" } else { "Kod" },K_INTER16,0x343954) }
+    if col==2 { k_label(s,b.x+8,b.y+25,if row%3==0 { "Arşiv" } else { "Etkin" },K_INTER16,0x584898) }
+}
+fn draw(ctx:*u8,ui:*KUi) {
+    let a=ctx as *Board
+    let s=ui.screen
+    let begin=now_us()
+    ui.accent=0xA597FF; ui.onAccent=0x1E153B; ui.panel=0x323354; ui.hover=0x494974
+    if ui.key==65481 { a.inspect=not a.inspect }
+    if ui.key==65475 or ui.key==514 { a.menu=not a.menu; k_edit(&a.filter) }
+    let pressed=ui.pressed; let released=ui.released; let key=ui.key
+    if ui.key==65475 or ui.key==65481 { ui.key=0 }
+    if a.menu or a.open or a.inspect { ui.pressed=false; ui.key=0; ui.released=false; ui.hot=9999 }
+    k_rect(s,0,0,1000,640,0x1E2037)
+    k_label(s,28,51,"Kora",K_MANROPE30,0xFFFFFF)
+    k_label(s,124,48,"Workspace",K_INTER18,0xB2B0CA)
+    mut b:KBox
+    k_box(&b,0,80,1000,560)
+    a.split=k_clamp(k_split(ui,7,&b,a.split,205,true),205,302)
+    k_box(&b,16,111,a.split-32,238)
+    a.selected=k_treeview(ui,&b,&a.nav[0],&a.levels[0],&a.expanded[0],5,a.selected)
+    if ui.pressed and ui.x<a.split-8 and ui.y>=111 and ui.y<281 {
+        if a.selected>=1 and a.selected<=3 {
+            for i in 0..3 { if a.names[i][0]==a.nav[a.selected][0] { a.current=i } }
+        }
+    }
+    k_box(&b,a.split+24,21,520,42)
+    a.current=k_tabs(ui,&a.drag,&b,&a.names[0],3,a.current)
+    for j in 1..4 {
+        if a.names[a.current][0]==a.nav[j][0] and j!=a.selected {
+            a.selected=j
+            k_rect(s,16,111,a.split-32,238,0x1E2037)
+            k_box(&b,16,111,a.split-32,238)
+            let held=ui.pressed; ui.pressed=false
+            k_treeview(ui,&b,&a.nav[0],&a.levels[0],&a.expanded[0],5,a.selected)
+            ui.pressed=held
+        }
+    }
+    if k_button(ui,8,858,21,116,42,"Menü",false) { a.menu=true; k_edit(&a.filter) }
+
+    k_label(s,27,598,"F12  DevTools",K_INTER16,0xAEAFCB)
+    let left=a.split+23; let w=976-left
+    k_round(s,left,92,w,524,19,0xFAFAFF)
+    k_box(&b,left+24,178,w-48,380)
+    let kind=a.names[a.current][0]
+    if kind==86 {
+        k_label(s,left+26,145,"1.000.000 kayıt",K_MANROPE22,0x37314E)
+        k_label(s,left+w-212,144,"W / S   Sayfa değiştir",K_INTER16,0x57517A)
+        if ui.key==119 { a.scroll=k_clamp(a.scroll-380,0,38000000-380) }
+        if ui.key==115 { a.scroll=k_clamp(a.scroll+380,0,38000000-380) }
+        k_table(ui,&b,1000000,3,38,a.scroll,ctx,grid_cell)
+    } elif kind==66 {
+        mut root:KNode; mut nodes:[3]KNode
+        k_node(&root,K_COLUMN,0,null,&nodes[0],3)
+        k_node(&nodes[0],K_LABEL,0,"Kora bileşenleri",null,0)
+        k_node(&nodes[1],K_ACTION,55,"İletişim kutusunu aç",null,0)
+        k_node(&nodes[2],K_ACTION,56,"Komut listesini aç",null,0)
+        root.style.radius=17; root.style.bg=0xE6E5F7
+        nodes[0].style.color=0x37314E; nodes[0].style.face=K_MANROPE22
+        b.h=250
+        let id=k_view(ui,&root,&b)
+        if id==55 { a.open=true }
+        if id==56 { a.menu=true; k_edit(&a.filter) }
+    } else {
+        k_label(s,left+26,145,"Not defteri",K_MANROPE22,0x37314E)
+        k_edit_key(&a.edit,ui.key)
+        k_editor(s,&b,&a.edit,true,true,0x3A3552)
+    }
+    if ui.hot==8 and not a.menu { k_hint(s,788,69,"Komutlar   F6",1,0) }
+    ui.pressed=pressed; ui.released=released; ui.key=key; ui.hot=0
+    if a.menu {
+        if key==8 or (key>=32 and key<=126 and a.filter.size<28) { k_edit_key(&a.filter,key) }
+        k_round(s,595,78,377,48,13,0x4A4577)
+        k_label(s,611,109,if a.filter.size>0 { &a.filter.text[0] } else { "Komut ara..." },K_INTER16,0xFFFFFF)
+        k_box(&b,595,130,377,124)
+        let pick=k_menu(ui,&b,&a.palette[0],3,&a.filter.text[0])
+        if pick==0 { a.open=true; ui.key=0; ui.pressed=false }
+        if pick==1 { a.inspect=true }
+        if pick>=0 or (pressed and (ui.x<b.x or ui.y>254)) { a.menu=false }
+    }
+    if a.open {
+        k_box(&b,342,218,360,168)
+        let action=k_dialog(ui,&b,"Notu temizle?")
+        if action!=0 { a.open=false }
+        if action==1 { k_select_all(&a.edit); k_delete(&a.edit,true) }
+    }
+    if a.inspect { k_clip(s,0,0,1000,640); k_inspector(s,&a.stats,a.names[a.current],0,0x58DEC8) }
+    k_record(&a.stats,begin,now_us(),pressed or released or key!=0)
+}
+fn main() -> i64 {
+    mut a:Board
+    a.split=240; a.current=1; a.selected=2; a.scroll=0
+    a.menu=false; a.inspect=false; a.open=false
+    a.names[0]="Notlar"; a.names[1]="Veriler"; a.names[2]="Bileşenler"
+    a.nav[0]="Proje"; a.nav[1]="Notlar"; a.nav[2]="Veriler"; a.nav[3]="Bileşenler"; a.nav[4]="Arşiv"
+    a.palette[0]="Notu temizle"; a.palette[1]="DevTools"; a.palette[2]="Kapat"
+    for i in 0..5 { a.levels[i]=if i==0 or i==4 { 0 } else { 1 }; a.expanded[i]=1 }
+    k_drag(&a.drag); k_edit(&a.edit); k_edit(&a.filter)
+    k_stats(&a.stats,now_us()); k_account(&a.stats,2560000)
+    return k_window("Kora Workspace",1000,640,&a as *u8,draw)
+}

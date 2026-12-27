@@ -1,0 +1,17 @@
+// A complete application frame using only caller-owned memory.
+import koraui
+@export
+fn paint(pixels:*u32,count:i64,width:i64,height:i64,stride:i64) -> i64 {
+    mut s:KSurface
+    if not k_surface(&s,pixels,count,width,height,stride) { return -1 }
+    mut box:KBox; k_box(&box,0,0,width,height)
+    k_gradient(&s,&box,1,0x45446D,0x161629)
+    k_center(&s,width/2,height/2,"Merhaba, Kora",K_MANROPE22,0xFFFFFF)
+    return 0
+}
+fn main() -> i64 {
+    mut pixels:[32000]u32
+    if paint(&pixels[0],32000,320,100,320)!=0 { return 1 }
+    if pixels[0]==pixels[16040] { return 2 }
+    return 0
+}

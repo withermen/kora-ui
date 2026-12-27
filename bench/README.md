@@ -1,19 +1,19 @@
-# Kora UI 0.5.0 ve Electron 45.8.2 ölçümleri
+# Kora UI 0.6.0 ve Electron 45.8.2 ölçümleri
 
-26 Aralık 2026 tarihinde Linux x86-64 üzerinde çalıştırıldı. [Notlar ham verileri](default.json) ve [Katalog ham verileri](catalog.json) uygulama başına altı tur ve 144 tuş gecikmesi içerir. Her iki deneyde de ilk ısınma turu dışarıda bırakıldı. İki uygulama aynı anda çalıştırılmadı. Sıra her turda değişti.
+27 Aralık 2026 tarihinde Linux x86-64 üzerinde çalıştırıldı. [Notlar ham verileri](default.json) ve [Katalog ham verileri](catalog.json) uygulama başına altı tur ve 144 tuş gecikmesi içerir. Her iki deneyde de ilk ısınma turu dışarıda bırakıldı. İki uygulama aynı anda çalıştırılmadı. Sıra her turda değişti.
 
 | İş yükü | Ölçüm | Kora | Electron |
 | --- | --- | ---: | ---: |
-| Notlar | Açılış | 9,800 ms | 468,395 ms |
-| Notlar | Tuş → gösterge | 0,895 ms | 3,191 ms |
-| Notlar | Tuş → gösterge p95 | 2,996 ms | 8,824 ms |
-| Notlar | Toplam PSS | 2,422 MiB | 233,265 MiB |
-| Katalog | Açılış | 7,141 ms | 455,221 ms |
-| Katalog | Tuş → gösterge | 2,116 ms | 6,495 ms |
-| Katalog | Tuş → gösterge p95 | 8,184 ms | 15,058 ms |
-| Katalog | Toplam PSS | 3,905 MiB | 237,598 MiB |
+| Notlar | Açılış | 3,938 ms | 205,993 ms |
+| Notlar | Tuş → gösterge | 0,854 ms | 2,711 ms |
+| Notlar | Tuş → gösterge p95 | 2,266 ms | 7,666 ms |
+| Notlar | Toplam PSS | 2,441 MiB | 241,822 MiB |
+| Katalog | Açılış | 4,244 ms | 211,906 ms |
+| Katalog | Tuş → gösterge | 0,974 ms | 3,955 ms |
+| Katalog | Tuş → gösterge p95 | 2,994 ms | 6,560 ms |
+| Katalog | Toplam PSS | 3,887 MiB | 246,103 MiB |
 
-Her satırda p95 belirtilmedikçe medyan raporlanır. İki testte de medyan süreç sayısı Kora için 1, Electron için 7 oldu. Ayrı oturumların açılış süreleri arasında sistem yükünden kaynaklanan değişkenlik vardır. Katalogun daha küçük bir açılış medyanına sahip olması daha fazla kayıt eklemenin programı hızlandırdığını göstermez.
+Her satırda p95 belirtilmedikçe medyan raporlanır. İki testte de medyan süreç sayısı Kora için 1, Electron için 7 oldu. Ayrı oturumların açılış süreleri arasında sistem yükünden kaynaklanan değişkenlik vardır.
 
 ## İş yükleri
 
@@ -28,6 +28,10 @@ Başlatma süresi süreç oluşturulmadan önce başlar ve ilk mor gösterge pik
 
 Bellek, son tuştan 450 ms sonra ana süreç ve o sırada yaşayan alt süreçlerin /proc/PID/smaps_rollup içindeki PSS değerleri toplanarak ölçülür. Ortak sayfalar süreçlere orantılı dağıtılır. Tepe bellek, X sunucusu, GPU belleği, ayrılmış süreçler ve QEMU dahil değildir. Görsel ayrıntılar, çalışma zamanı ve platformların sunduğu hizmetler farklıdır.
 
+## Boşta çalışma
+
+[Doğrudan derlenen pencere](../examples/direct.rca) için ayrı bir ölçüm yaptık. 773.320 baytlık program bir saniye bekledikten sonra beş kez birer saniye izlendi. Her örnekte 2,016 MiB PSS kaydedildi. Süreç CPU sayacı ölçüm çözünürlüğünde ilerlemedi. X sunucusu hariçtir. [Ham örnekler](idle.json) ve [izleyici](../tools/monitor.py) depodadır. Bu değerler QEMU sanal makinesine ait değildir.
+
 ## Tekrarlama
 
 Roca 0.1.0, GCC, Python 3, psutil, Xvfb, xauth, libXtst, libX11 ve [Electron 45.8.2](https://github.com/electron/electron/releases/tag/v45.8.2) gerekir. Depo kökünde çalıştırın.
@@ -36,6 +40,7 @@ Roca 0.1.0, GCC, Python 3, psutil, Xvfb, xauth, libXtst, libX11 ve [Electron 45.
 export ELECTRON=/tam/yol/electron
 make benchmark
 make bench-large
+make idle-test
 ```
 
 Yeni çıktılar `build/results.json` ve `build/catalog.json` dosyalarına yazılır. [Ölçüm kodu](measure.py) varsayılan olarak altı tur uygular. `REPEATS=20 make bench-large` ile daha fazla tur alınabilir. Yalıtılmış bir test ekranı kullanın. Karşılaştırmayı kendi makinenizde ve hedeflediğiniz uygulama yükünde tekrarlayın.

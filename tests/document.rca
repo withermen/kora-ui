@@ -1,0 +1,22 @@
+import src.lib
+import ports.file
+fn main() -> i64 {
+    let n=104857600
+    let bytes=malloc(n as u64)
+    if bytes==null { return 1 }
+    defer free(bytes)
+    for i in 0..n { bytes[i]=97 }
+    mut d:KDocument
+    mut extra:[2048]u8
+    if not k_document(&d,bytes,n,&extra[0],2048) { return 2 }
+    mut positions:[3]i64
+    positions[0]=0; positions[1]=n/2; positions[2]=n
+    if not k_multi(&d,&positions[0],3,"XYZ",3) { return 3 }
+    mut buf:[8]u8
+    for i in 0..3 {
+        if k_slice(&d,positions[i]+i*3,&buf[0],3)!=3 or buf[0]!=88 or buf[2]!=90 { return 4 }
+    }
+    if not k_splice(&d,1,n+7,"q",1) or d.length!=3 { return 5 }
+    if k_slice(&d,0,&buf[0],8)!=3 or buf[0]!=88 or buf[1]!=113 or buf[2]!=90 { return 6 }
+    return 0
+}

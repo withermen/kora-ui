@@ -5,29 +5,64 @@ pub struct KEdit {
     pub size:i64
     pub cursor:i64
     pub anchor:i64
-    saved:[4097]u8
-    oldSize:i64
-    oldCursor:i64
-    oldAnchor:i64
+    saved:[65552]u8
+    sizes:[16]i64
+    cursors:[16]i64
+    anchors:[16]i64
+    first:i64
+    here:i64
+    end:i64
+    clip:[4097]u8
+    copied:i64
 }
 pub fn k_edit(e:*KEdit) {
-    e.text[0]=0; e.size=0; e.cursor=0; e.anchor=0; e.oldSize= -1
+    e.text[0]=0; e.size=0; e.cursor=0; e.anchor=0
+    e.first=0; e.here=0; e.end=0; e.copied=0
 }
 fn save_edit(e:*KEdit) {
-    for i in 0..=e.size { e.saved[i]=e.text[i] }
-    e.oldSize=e.size; e.oldCursor=e.cursor; e.oldAnchor=e.anchor
+    let k=e.here%16
+    for i in 0..=e.size { e.saved[k*4097+i]=e.text[i] }
+    e.sizes[k]=e.size; e.cursors[k]=e.cursor; e.anchors[k]=e.anchor
+    e.here+=1; e.end=e.here
+    if e.end-e.first>16 { e.first+=1 }
 }
-pub fn k_undo(e:*KEdit) -> bool {
-    if e.oldSize<0 { return false }
-    let n=if e.oldSize>e.size { e.oldSize } else { e.size }
+fn swap_edit(e:*KEdit,k:i64) {
+    let n=if e.sizes[k]>e.size { e.sizes[k] } else { e.size }
     for i in 0..=n {
         let a=if i<=e.size { e.text[i] as i64 } else { 0 }
-        if i<=e.oldSize { e.text[i]=e.saved[i] }
-        e.saved[i]=a as u8
+        if i<=e.sizes[k] { e.text[i]=e.saved[k*4097+i] }
+        e.saved[k*4097+i]=a as u8
     }
     let size=e.size; let cur=e.cursor; let anchor=e.anchor
-    e.size=e.oldSize; e.cursor=e.oldCursor; e.anchor=e.oldAnchor
-    e.oldSize=size; e.oldCursor=cur; e.oldAnchor=anchor
+    e.size=e.sizes[k]; e.cursor=e.cursors[k]; e.anchor=e.anchors[k]
+    e.sizes[k]=size; e.cursors[k]=cur; e.anchors[k]=anchor
+}
+pub fn k_undo(e:*KEdit) -> bool {
+    if e.here<=e.first { return false }
+    e.here-=1; swap_edit(e,e.here%16)
+    return true
+}
+pub fn k_redo(e:*KEdit) -> bool {
+    if e.here>=e.end { return false }
+    swap_edit(e,e.here%16); e.here+=1
+    return true
+}
+pub fn k_copy(e:*KEdit) {
+    let a=if e.anchor<e.cursor { e.anchor } else { e.cursor }
+    let n=e.anchor+e.cursor-2*a
+    if n<1 { return }
+    for i in 0..n { e.clip[i]=e.text[i+a] }
+    e.clip[n]=0; e.copied=n
+}
+pub fn k_paste(e:*KEdit) -> bool {
+    let n=e.copied
+    let span=if e.anchor<e.cursor { e.cursor-e.anchor } else { e.anchor-e.cursor }
+    if n==0 or e.size+n-span>4096 { return false }
+    save_edit(e); erase_range(e)
+    mut j=e.size
+    while j>=e.cursor { e.text[j+n]=e.text[j]; j-=1 }
+    for i in 0..n { e.text[e.cursor+i]=e.clip[i] }
+    e.cursor+=n; e.anchor=e.cursor; e.size+=n
     return true
 }
 pub fn k_move(e:*KEdit,direction:i64,selecting:bool) {

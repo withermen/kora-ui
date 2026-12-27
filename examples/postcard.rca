@@ -1,0 +1,13 @@
+import island
+import ports.file
+fn main() -> i64 {
+    let data=malloc(10000000)
+    if data==null { return 1 }
+    defer free(data)
+    if island_render(data as *Island,(&data[600000]) as *u32,(&data[1650000]) as *u32,0,0,false)==0 { return 2 }
+    let f=fopen("build/island.raw","wb")
+    if f==null { return 3 }
+    fwrite(&data[600000],4,252672,f)
+    fclose(f)
+    return 0
+}

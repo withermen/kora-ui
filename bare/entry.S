@@ -82,6 +82,6 @@ gdt_ptr:
 pml4: .skip 4096
 pdpt: .skip 4096
 pds: .skip 16384
-.skip 262144
+.skip 524288
 stack_top:
 .section .note.GNU-stack,"",@progbits

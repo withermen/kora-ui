@@ -1,6 +1,14 @@
 import input
 import drivers.virtio
-import examples.desktop5
+import examples.desktop6
+import examples.island
+// QEMU PC HPET, monotonic microseconds.
+fn time_us() -> i64 {
+    let hpet=0xFED00000 as *volatile u64
+    let period=(hpet[0]>>32) as i64
+    if period<=0 or period>100000000 { return 0 }
+    return (hpet[30] as i64)/(1000000000/period)
+}
 fn present(d:*VDisplay,s:*KSurface) -> bool {
     let out=d.fb as *u64
     let src=s.pixels as *u64
@@ -37,12 +45,16 @@ fn present_zone(d:*VDisplay,s:*KSurface,x:i64,y:i64,w:i64,h:i64) -> bool {
 }
 @export
 fn kora_boot() {
-    print_boot("BOOT5 ")
+    print_boot("BOOT6 ")
     mut device:VDisplay
     if not vg_open(&device) { print_boot(" GPU_ERR"); return }
     mut input:Pointer
     if not ps_start(&input) { print_boot("PS2_ERR"); return }
-    mut desk:Desktop5
+    let clock=0xFED00000 as *volatile u64
+    clock[2]=1
+    mut desk:Desktop6
+    k_stats(&desk.stats,time_us())
+    k_account(&desk.stats,3*4096000+1010688+8347648)
     desk_init(&desk,0x1800000 as *u32)
     mut s:KSurface
     mut paper:KSurface
@@ -56,8 +68,10 @@ fn kora_boot() {
     mut mx=input.x
     mut my=input.y
     while true {
+        let oldX=mx; let oldY=my
+        let begin=time_us()
         if desk.dirty {
-            desk_trace(&desk,0x1A00000 as *i32)
+            desk_trace(&desk,0x2400000 as *Island,0x1A00000 as *u32)
             print_boot("CPU ")
         }
         if desk.paperDirty { desk_paper(&paper,desk.warm); desk.paperDirty=false }
@@ -81,6 +95,7 @@ fn kora_boot() {
         desk_cursor(&front,mx,my)
         barrier()
         if not refresh_pointer(&device,mx,my) { print_boot("CURSOR_ERR"); return }
+        k_record(&desk.stats,begin,time_us(),not onlyPointer or input.x!=oldX or input.y!=oldY)
         print_boot("FRAME\n")
         while not ps_event(&input) { wait_input() }
         if input.key!=0 { print_boot("KEY ") } else { print_boot("POINTER ") }
@@ -88,5 +103,6 @@ fn kora_boot() {
         textOnly=desk.active==2 and (input.key==8 or (input.key>=32 and input.key<=126))
         orbitOnly=desk.active==1 and ((desk.drag==3 and input.down and input.key==0) or input.key==K_LEFT or input.key==K_RIGHT)
         desk_event(&desk,input.x,input.y,input.down,input.key)
+        if desk.inspector { textOnly=false; orbitOnly=false }
     }
 }

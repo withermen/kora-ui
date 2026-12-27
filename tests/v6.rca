@@ -1,0 +1,74 @@
+import src.lib
+fn cell(ctx:*u8,s:*KSurface,b:*KBox,row:i64,col:i64) {
+    let counter=ctx as *i64
+    *counter+=1
+    k_rect(s,b.x,b.y,b.w,b.h,row+col)
+}
+fn main() -> i64 {
+    mut style:KStyle
+    let css=":root { --bg: #123456; } .app { display:grid; grid-columns:3; gap:5px; background:var(--bg); z-index:2; backdrop-blur:3px } @media (max-width: 499px) { .app { grid-columns: 1 } }"
+    if not k_responsive(&style,css,".app",320) or style.columns!=1 or style.bg!=0x123456 { return 1 }
+    if not k_responsive(&style,css,".app",500) or style.columns!=3 or style.blur!=3 or not style.grid { return 2 }
+    if k_responsive(&style,".app { color: var(--missing) }",".app",1) { return 3 }
+    mut b:KBox; k_box(&b,0,0,310,100)
+    mut boxes:[4]KBox; mut items:[4]KStyle
+    if not k_layout(&b,&style,null,&boxes[0],4) or boxes[2].x!=210 or boxes[3].y!=52 { return 4 }
+    for j in 0..4 { k_style(&items[j]); items[j].basis=120; items[j].cross=32; items[j].z=3-j }
+    mut order:[4]i64
+    k_layers(&items[0],&order[0],4)
+    if order[0]!=3 or order[3]!=0 { return 5 }
+    if not k_css(&style,".a { flex-wrap:wrap; gap:6 }",".a") { return 6 }
+    if not k_layout(&b,&style,&items[0],&boxes[0],4) or boxes[2].y!=38 { return 7 }
+    mut ui:KUi; k_init(&ui)
+    mut p:[10000]u32; mut s:KSurface
+    if not k_surface(&s,&p[0],10000,100,100,100) { return 8 }
+    k_box(&b,0,0,100,100)
+    k_begin(&ui,&s,70,10,true,0)
+    mut hits:i64=0
+    let chosen=k_table(&ui,&b,1000000,2,20,19999900,&hits as *u8,cell)
+    if hits!=10 or chosen!=1999991 { return 9 }
+    k_end(&ui)
+    mut nodes:[2]KNode; mut root:KNode
+    k_node(&nodes[0],K_LABEL,1,"UI",null,0)
+    k_node(&nodes[1],K_ACTION,2,"ok",null,0)
+    k_node(&root,K_COLUMN,0,null,&nodes[0],2)
+    k_begin(&ui,&s,31,78,true,0)
+    if k_view(&ui,&root,&b)<0 { return 31 }
+    if nodes[1].box.y<40 { return 10 }
+    k_end(&ui)
+    mut e:KEdit; k_edit(&e)
+    k_insert(&e,65); k_insert(&e,231); k_insert(&e,10)
+    k_undo(&e); k_undo(&e)
+    if e.size!=1 or not k_redo(&e) or e.size!=3 { return 11 }
+    k_select_all(&e); k_copy(&e); k_move(&e,1,false)
+    if not k_paste(&e) or e.size!=6 or k_redo(&e) { return 12 }
+    mut stats:KStats; k_stats(&stats,0)
+    k_account(&stats,256); k_record(&stats,100,120,false)
+    if not k_unbalanced(&stats) or stats.duplicates!=1 { return 13 }
+    k_account(&stats,-256)
+    if k_unbalanced(&stats) or stats.high!=256 { return 14 }
+    mut g:KPass; mut cmd:[2]KDraw; mut mem:[145536]u32
+    if k_pass(&g,&s,&cmd[0],2,&mem[0],100,100) { return 15 }
+    k_rect(&s,0,0,100,100,0)
+    if not k_pass(&g,&s,&cmd[0],2,&mem[0],145536,100) { return 16 }
+    mut mat:KMaterial
+    if k_shader(&mat,"base #000; emit 999;") { return 17 }
+    if not k_shader(&mat,"base #fff; rough 1; metal 10; emit 255;") { return 18 }
+    mut points:[3]KPoint3; mut idx:[3]u32
+    for i in 0..3 {
+        points[i].x= -40; points[i].y= -40; points[i].z=100
+        points[i].u=0; points[i].v=0; idx[i]=i as u32
+    }
+    points[1].x=40; points[2].y=40
+    idx[2]=5
+    if k_submit(&g,&points[0],3,&idx[0],3,&mat) { return 19 }
+    idx[2]=2
+    mut tex:KSurface; mut green:[1]u32
+    green[0]=0xFF00FF00
+    k_surface(&tex,&green[0],1,1,1,1); mat.texture=&tex
+    if not k_submit(&g,&points[0],3,&idx[0],3,&mat) { return 20 }
+    k_execute(&g,false,false)
+    if g.triangles!=1 or (p[2525]&0x00FF00)==0 or (p[2525]&0xFF00FF)!=0 { return 21 }
+    if (p[125]&0xFFFFFF)!=0 { return 22 }
+    return 0
+}

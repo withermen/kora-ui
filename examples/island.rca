@@ -1,0 +1,139 @@
+import src.lib
+// Reusable caller-owned workspace, no allocator or platform calls.
+pub struct Island {
+    v:[5000]KPoint3
+    idx:[15000]u32
+    cmd:[220]KDraw
+    pass:KPass
+    next:i64
+    offset:i64
+    cs:i64
+    sn:i64
+    roof:i64
+    stripes:KSurface
+    pattern:[64]u32
+}
+fn place(a:*Island,x:i64,y:i64,z:i64,u:i64,v:i64) {
+    let p=&a.v[a.next]
+    let depth=(x*a.sn+z*a.cs)/1024
+    p.x=(x*a.cs-z*a.sn)/1024
+    p.y=(depth*360-y*958)/1024+18
+    p.z=760-(depth*958+y*360)/1024
+    p.u=u; p.v=v
+    a.next+=1
+}
+fn face(a:*Island,x:i64,y:i64,z:i64) {
+    a.idx[a.offset]=x as u32; a.idx[a.offset+1]=y as u32; a.idx[a.offset+2]=z as u32
+    a.offset+=3
+}
+fn shape(a:*Island,x:i64,y:i64,z:i64,rx:i64,rz:i64,r:i64,h:i64,n:i64,color:i64) {
+    let base=a.next
+    let start=a.offset
+    if base+n*2+2>5000 or start+12*n>15000 { return }
+    for i in 0..n {
+        let turn=i*4096/n+if n==4 { 512 } else { 0 }
+        let dx=k_sin(turn); let dz=k_sin(turn+1024)
+        let u=i*1024/n
+        place(a,x+dx*rx/1024,y,z+dz*rz/1024,u,0)
+        place(a,x+dx*r/1024,y+h,z+dz*r*rz/rx/1024,u,1024)
+    }
+    place(a,x,y+h,z,512,512); place(a,x,y,z,512,512)
+    for i in 0..n {
+        let j=2*i; let k=2*((i+1)%n)
+        face(a,j,j+1,k); face(a,k,j+1,k+1)
+        face(a,j+1,2*n,k+1); face(a,k,2*n+1,j)
+    }
+    mut m:KMaterial; k_material(&m,color)
+    if color==0xFFFCE0 { m.texture=&a.stripes }
+    if color==0xFFEE8A { m.emission=255 }
+    if color==0x304767 { m.metal=130; m.rough=92 }
+    k_submit(&a.pass,&a.v[base],a.next-base,&a.idx[start],a.offset-start,&m)
+}
+fn pine(a:*Island,x:i64,z:i64,size:i64) {
+    shape(a,x,4,z,3,3,3,17,5,0x803E34)
+    shape(a,x,13,z,size/3,size/3,1,size*2/3,7,0x045D62)
+    shape(a,x,13+size/4,z,size/4,size/4,1,size/2,7,0x0C8780)
+    shape(a,x,13+size/2,z,size/5,size/5,0,size/2,7,0x50B584)
+}
+fn cottage(a:*Island,x:i64,z:i64) {
+    shape(a,x,5,z,32,24,32,24,4,0xFFD591)
+    shape(a,x,29,z,38,29,7,23,4,a.roof)
+    shape(a,x+10,34,z,6,6,6,17,4,0x743940)
+    shape(a,x-8,6,z+17,6,3,6,17,4,0x534059)
+    shape(a,x+8,14,z+17,6,3,6,8,4,0xFFEE8A)
+    shape(a,x+21,15,z,4,6,4,8,4,0xFFEE8A)
+}
+fn sky(s:*KSurface,warm:bool) {
+    for y in 0..376 {
+        let top=if warm { 0x713875 } else { 0x253567 }
+        let mid=if warm { 0xFF996A } else { 0xEC9098 }
+        let c=k_mix(top,mid,y*256/215)
+        k_rect(s,0,y,672,1,k_mix(c,0xFFE49C,(y-154)*2))
+    }
+    for j in 0..92 {
+        let x=(j*493+j*j*31)%671; let y=(j*73+j*j)%159
+        k_fill(s,x,y,2,2,1,0xFFEEDE,75+j%7*20)
+    }
+    for j in 0..5 {
+        let x=42+j*137; let y=85+(j*89)%96
+        k_fill(s,x,y,95,6,3,0xFFDBC4,80)
+        k_fill(s,x+32,y-6,42,7,4,0xFFCFCA,68)
+    }
+    for j in 0..8 { k_fill(s,431+j*7,37+j*7,206-j*14,206-j*14,103-j*7,0xFFD677,18) }
+    k_ring(s,534,140,49,49,0xFFFBC6,0xFFD886,256)
+    for layer in 0..3 {
+        for x in 0..672 {
+            let y=217+layer*26+k_sin(13*x+911*layer)*22/1024+k_sin(x*42+layer*360)*6/1024
+            k_fill(s,x,y,1,376-y,0,if layer==0 { 0x975D8E } else { 0x433F75 },93+layer*36)
+        }
+    }
+    for j in 0..70 {
+        let x=(j*373+j*j*63)%661; let y=299+(j*59)%72
+        k_fill(s,x,y,6+j%24,2,1,0xFBD0BE,26+j%44)
+    }
+}
+pub fn island_render(a:*Island,pixels:*u32,mem:*u32,angle:i64,palette:i64,warm:bool) -> i64 {
+    mut s:KSurface
+    if not k_surface(&s,pixels,252672,672,376,672) { return 0 }
+    sky(&s,warm)
+    if not k_pass(&a.pass,&s,&a.cmd[0],220,mem,2086912,760) { return 0 }
+    a.next=0; a.offset=0; a.cs=k_sin(angle+1024); a.sn=k_sin(angle)
+    a.roof=0xFF533D
+    if palette==1 { a.roof=0x09BBAA }
+    if palette==2 { a.roof=0xB27CF5 }
+    k_surface(&a.stripes,&a.pattern[0],64,8,8,8)
+    for i in 0..64 { a.pattern[i]=if (i%8)==0 { 0xFFEEE3D5 } else { 0xFFFFFFFF } }
+    shape(a,0,-86,0,59,47,132,48,13,0x3C355B)
+    shape(a,0,-46,0,142,113,166,33,13,0x7F5A65)
+    shape(a,0,-22,0,176,134,170,13,18,0x0488A9)
+    shape(a,0,-10,0,171,131,167,6,18,0x55E5DD)
+    shape(a,-4,-7,-4,139,99,130,11,15,0xFFCD77)
+    shape(a,-4,0,-4,121,86,114,8,15,0x7DC36D)
+    for j in 0..15 {
+        let t=j*4096/15
+        let x=132*k_sin(t)/1024
+        let z=98*k_sin(t+1024)/1024
+        let r=7+(j*17)%12
+        shape(a,x,-7,z,r,r,r*2/3,r,6,if j%2==0 { 0x876F81 } else { 0x514C6A })
+    }
+    pine(a,-93,-20,63); pine(a,-71,-42,79); pine(a,-85,23,46)
+    pine(a,78,-21,72); pine(a,97,4,52); pine(a,52,-42,59)
+    pine(a,-29,-62,58); pine(a,-57,43,35); pine(a,70,39,38)
+    cottage(a,38,10)
+    let x= -22; let z= -5
+    shape(a,x,7,z,33,33,31,8,16,0x304767)
+    for j in 0..5 {
+        shape(a,x,15+18*j,z,26-j*2,26-j*2,24-j*2,18,16,if j%2==0 { 0xFFFCE0 } else { a.roof })
+    }
+    shape(a,x,105,z,23,23,25,6,16,0x304767)
+    shape(a,x,111,z,16,16,16,23,12,0xFFEE8A)
+    for j in 0..6 { shape(a,x+16*k_sin(j*4096/6)/1024,111,z+16*k_sin(j*4096/6+1024)/1024,2,2,2,23,4,0x304767) }
+    shape(a,x,134,z,25,25,4,18,16,a.roof)
+    shape(a,x,152,z,2,2,2,14,6,0x304767)
+    shape(a,x,165,z,4,4,1,5,6,0xFFEE8A)
+    shape(a,x,14,z+24,6,4,6,17,6,0x304767)
+    for i in 0..3 { shape(a,x,46+18*i,z+21-2*i,3,3,3,9,6,0x304767) }
+    for j in 0..7 { shape(a,x+j*3,8,z+31+7*j,6,4,6,2,6,0xFFE2A0) }
+    k_execute(&a.pass,true,true)
+    return a.pass.triangles
+}

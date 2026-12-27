@@ -1,0 +1,248 @@
+// Fixed-point perspective pipeline. XYZ in camera space, Z positive away.
+// Four visibility samples per pixel, one shaded value per covered primitive.
+import style
+pub struct KPoint3 {
+    pub x:i64
+    pub y:i64
+    pub z:i64
+    pub u:i64
+    pub v:i64
+}
+pub struct KMaterial {
+    pub base:i64
+    pub metal:i64
+    pub rough:i64
+    pub emission:i64
+    pub texture:*KSurface
+}
+pub fn k_material(m:*KMaterial,rgb:i64) {
+    m.base=rgb; m.metal=0; m.rough=140; m.emission=0; m.texture=null
+}
+// .kshader v1 material language: base #rrggbb; metal 0..255; rough ...; emit ...
+pub fn k_shader(m:*KMaterial,text:*u8) -> bool {
+    if text==null { return false }
+    mut out:KMaterial; k_material(&out,0xFFFFFF)
+    mut p=k_skip(text,0); mut found=false
+    while text[p]!=0 {
+        let a=p
+        while text[p]!=0 and not k_space(text[p]) { p+=1 }
+        let b=p; p=k_skip(text,p)
+        let c=p
+        while text[p]!=0 and text[p]!=59 and not k_space(text[p]) { p+=1 }
+        if c==p { return false }
+        if k_eq(text,a,b,"base") {
+            out.base=k_hex(text,c,p)
+            if out.base<0 { return false }
+            found=true
+        } else {
+            mut v:i64=0
+            for i in c..p {
+                if text[i]<48 or text[i]>57 { return false }
+                v=v*10+(text[i] as i64)-48
+                if v>255 { return false }
+            }
+            if k_eq(text,a,b,"metal") { out.metal=v }
+            elif k_eq(text,a,b,"rough") { out.rough=v }
+            elif k_eq(text,a,b,"emit") { out.emission=v }
+            else { return false }
+        }
+        p=k_skip(text,p)
+        if text[p]!=59 { return false }
+        p=k_skip(text,p+1)
+    }
+    if found { *m=out }
+    return found
+}
+pub struct KDraw {
+    pub vertices:*KPoint3
+    pub count:i64
+    pub indices:*u32
+    pub length:i64
+    pub material:KMaterial
+}
+pub struct KPass {
+    pub screen:*KSurface
+    pub commands:*KDraw
+    pub capacity:i64
+    pub used:i64
+    pub focal:i64
+    pub centerX:i64
+    pub centerY:i64
+    pub samples:*u32
+    pub depth:*i32
+    pub shadow:*i32
+    pub triangles:i64
+}
+pub fn k_pass(g:*KPass,s:*KSurface,cmd:*KDraw,cap:i64,mem:*u32,words:i64,focal:i64) -> bool {
+    if g==null or s==null or cmd==null or cap<1 or mem==null or focal<1 or focal>8192 { return false }
+    let n=s.width*s.height
+    if n<1 or n>16777216 or words<n*8+65536 { return false }
+    g.screen=s; g.commands=cmd; g.capacity=cap; g.used=0; g.focal=focal
+    g.centerX=s.width/2; g.centerY=s.height/2
+    g.samples=mem; g.depth=(&mem[4*n]) as *i32; g.shadow=(&mem[8*n]) as *i32
+    g.triangles=0
+    for i in 0..65536 { g.shadow[i]= -100000 }
+    for y in 0..s.height {
+        for x in 0..s.width {
+            let off=(y*s.width+x)*4
+            let c=s.pixels[y*s.stride+x]
+            for k in 0..4 { mem[off+k]=c; g.depth[off+k]=0 }
+        }
+    }
+    return true
+}
+pub fn k_submit(g:*KPass,v:*KPoint3,n:i64,idx:*u32,len:i64,m:*KMaterial) -> bool {
+    if g.used>=g.capacity or v==null or idx==null or m==null or n<3 or len<3 or len%3!=0 { return false }
+    for i in 0..len { if (idx[i] as i64)>=n { return false } }
+    for i in 0..n {
+        let a=&v[i]
+        if a.z<1 or a.z>16384 or a.x< -8192 or a.x>8192 or a.y< -8192 or a.y>8192 { return false }
+        if a.u<0 or a.v<0 or a.u>1024 or a.v>1024 { return false }
+    }
+    let d=&g.commands[g.used]
+    d.vertices=v; d.count=n; d.indices=idx; d.length=len; d.material=*m
+    g.used+=1
+    return true
+}
+fn root3(n:i64) -> i64 {
+    if n<=1 { return 1 }
+    mut a:i64=1073741824
+    while true {
+        let b=(a+n/a)/2
+        if b>=a { return a }
+        a=b
+    }
+}
+fn shade3(m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3) -> i64 {
+    let x=b.x-a.x; let y=b.y-a.y; let z=b.z-a.z
+    let u=c.x-a.x; let v=c.y-a.y; let w=c.z-a.z
+    let nx=y*w-z*v; let ny=z*u-x*w; let nz=x*v-y*u
+    let len=root3(nx*nx+ny*ny+nz*nz)
+    let facing=if nz>0 { -1 } else { 1 }
+    let diffuse=k_clamp((-nx*120-ny*193-nz*117)*facing/len,0,256)
+    let halfDot=k_clamp((-nx*70-ny*113-nz*219)*facing/len,0,256)
+    let metal=k_clamp(m.metal,0,255)
+    let rough=k_clamp(m.rough,0,255)
+    // Schlick reflectance, Blinn lobe with roughness-dependent exponent.
+    let edge=256-halfDot
+    let f0=k_mix(0x0A0A0A,m.base,metal)
+    let f=k_mix(f0,0xFFFFFF,edge*edge*edge*edge*edge/4294967296)
+    mut spec=halfDot
+    for i in 0..(7-rough/50) { spec=spec*spec/256 }
+    let albedo=k_mix(0x211B35,m.base,95+diffuse*(256-metal)/332)
+    let rim=k_mix(albedo,f,spec*(255-rough/2)/256)
+    return k_mix(rim,m.base,m.emission)
+}
+struct Projected {
+    x:i64
+    y:i64
+    d:i64
+}
+fn project(g:*KPass,a:*KPoint3,p:*Projected,light:bool) {
+    if light {
+        p.x=512+2*(a.x-a.y*120/193)
+        p.y=512+2*(a.z-g.focal-a.y*117/193)
+        p.d= -a.y
+    } else {
+        p.x=4*g.centerX+a.x*g.focal*4/a.z
+        p.y=4*g.centerY+a.y*g.focal*4/a.z
+        p.d=16777216/a.z
+    }
+}
+fn multiply(a:i64,b:i64) -> i64 {
+    return ((((a>>16)&255)*((b>>16)&255)/255)<<16)|((((a>>8)&255)*((b>>8)&255)/255)<<8)|((a&255)*(b&255)/255)
+}
+fn raster3(g:*KPass,m:*KMaterial,a:*KPoint3,b:*KPoint3,c:*KPoint3,light:bool) {
+    mut p:Projected; mut q:Projected; mut r:Projected
+    project(g,a,&p,light); project(g,b,&q,light); project(g,c,&r,light)
+    if p.x< -65536 or p.x>65536 or q.x< -65536 or q.x>65536 or r.x< -65536 or r.x>65536 { return }
+    if p.y< -65536 or p.y>65536 or q.y< -65536 or q.y>65536 or r.y< -65536 or r.y>65536 { return }
+    let area=(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x)
+    if area==0 { return }
+    let sign=if area<0 { -1 } else { 1 }; let total=sign*area
+    let w=if light { 256 } else { g.screen.width }
+    let h=if light { 256 } else { g.screen.height }
+    let left=k_clamp(r.x/4,0,k_clamp(q.x/4,0,k_clamp(p.x/4,0,w)))
+    let top=k_clamp(r.y/4,0,k_clamp(q.y/4,0,k_clamp(p.y/4,0,h)))
+    let right=k_clamp(r.x/4+1,k_clamp(q.x/4+1,k_clamp(p.x/4+1,0,w),w),w)
+    let bottom=k_clamp(r.y/4+1,k_clamp(q.y/4+1,k_clamp(p.y/4+1,0,h),h),h)
+    let ink=if light { 0 } else { shade3(m,a,b,c) }
+    let n=if light { 1 } else { 4 }
+    for y in top..bottom {
+        for x in left..right {
+            mut color:i64= -1
+            for k in 0..n {
+                let sx=4*x+1+2*(k&1); let sy=4*y+1+(k&2)
+                let u=((q.x-sx)*(r.y-sy)-(q.y-sy)*(r.x-sx))*sign
+                let v=((r.x-sx)*(p.y-sy)-(r.y-sy)*(p.x-sx))*sign
+                let t=total-u-v
+                if u<0 or v<0 or t<0 { continue }
+                let offset=y*w+x
+                let d=(p.d*u+q.d*v+r.d*t)/total
+                if light {
+                    if d>(g.shadow[offset] as i64) { g.shadow[offset]=d as i32 }
+                    continue
+                }
+                let j=4*offset+k
+                if d<=(g.depth[j] as i64) { continue }
+                if color<0 {
+                    color=ink
+                    let z=16777216/d
+                    let xx=(x-g.centerX)*z/g.focal; let yy=(y-g.centerY)*z/g.focal
+                    let tx=128+(xx-yy*120/193)/2; let ty=128+(z-g.focal-yy*117/193)/2
+                    if tx>=0 and tx<256 and ty>=0 and ty<256 and (g.shadow[ty*256+tx] as i64)>13-yy {
+                        color=k_mix(color,0x281F47,96)
+                    }
+                    let tex=m.texture
+                    if tex!=null and tex.width>0 and tex.height>0 {
+                        let A=u*p.d/total; let B=v*q.d/total; let C=t*r.d/total
+                        let tu=(a.u*A+b.u*B+c.u*C)/(A+B+C)
+                        let tv=(a.v*A+b.v*B+c.v*C)/(A+B+C)
+                        color=multiply(color,tex.pixels[(tv*(tex.height-1)/1024)*tex.stride+tu*(tex.width-1)/1024] as i64)
+                    }
+                }
+                g.samples[j]=color as u32; g.depth[j]=d as i32
+            }
+        }
+    }
+}
+pub fn k_execute(g:*KPass,ao:bool,bloom:bool) {
+    let s=g.screen
+    for pass in 0..2 {
+        for i in 0..g.used {
+            let cmd=&g.commands[i]
+            let v=cmd.vertices; let ix=cmd.indices
+            for j in 0..cmd.length/3 {
+                raster3(g,&cmd.material,&v[ix[3*j] as i64],&v[ix[3*j+1] as i64],&v[ix[3*j+2] as i64],pass==0)
+            }
+            if pass==1 { g.triangles+=cmd.length/3 }
+        }
+    }
+    let p=g.samples
+    mut neighbors:[8]i64
+    for i in 0..8 {
+        neighbors[i]=4*(5*k_sin(i*512)/1024+(5*k_sin(i*512+1024)/1024)*s.width)
+    }
+    for y in 0..s.height {
+        for x in 0..s.width {
+            let j=4*(y*s.width+x)
+            let a=k_mix(p[j] as i64,p[j+1] as i64,128)
+            let b=k_mix(p[j+2] as i64,p[j+3] as i64,128)
+            mut rgb=k_mix(a,b,128)
+            let d=g.depth[j] as i64
+            if (ao or bloom) and x>=5 and y>=5 and x+5<s.width and y+5<s.height {
+                mut occlusion:i64=0; mut glow:i64=0
+                for k in 0..8 {
+                    let at=j+neighbors[k]
+                    let other=g.depth[at] as i64
+                    if other>d+d/45 and other<d+d/3 { occlusion+=10 }
+                    let col=p[at] as i64
+                    if other>0 and ((col>>16)&255)>240 and ((col>>8)&255)>200 { glow+=9 }
+                }
+                if ao and d>0 { rgb=k_mix(rgb,0x1B1831,occlusion) }
+                if bloom { rgb=k_mix(rgb,0xFFF4C4,glow) }
+            }
+            s.pixels[y*s.stride+x]=(0xFF000000|rgb) as u32
+        }
+    }
+}

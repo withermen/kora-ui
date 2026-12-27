@@ -1,0 +1,142 @@
+import layout
+import editor
+pub struct KRange { pub first:i64
+    pub end:i64
+    pub y:i64
+}
+pub fn k_visible(r:*KRange,count:i64,height:i64,step:i64,scroll:i64) -> bool {
+    if count<0 or count>1000000000 or height<1 or height>1000000 or step<1 or step>1000000 { return false }
+    let top=k_clamp(scroll,0,k_clamp(count*step-height,0,count*step))
+    r.first=top/step; r.end=k_clamp((top+height+step-1)/step,0,count); r.y= -(top%step)
+    return true
+}
+pub type KCell=fn(*u8,*KSurface,*KBox,i64,i64)
+pub fn k_table(ui:*KUi,b:*KBox,rows:i64,columns:i64,step:i64,scroll:i64,ctx:*u8,draw:KCell) -> i64 {
+    mut r:KRange
+    if columns<1 or columns>256 or b.w<columns or not k_visible(&r,rows,b.h,step,scroll) { return -1 }
+    let s=ui.screen
+    let x0=s.left; let y0=s.top; let x1=s.right; let y1=s.bottom
+    mut chosen:i64= -1
+    for i in r.first..r.end {
+        let y=b.y+r.y+(i-r.first)*step
+        for j in 0..columns {
+            mut cell:KBox
+            k_box(&cell,b.x+b.w*j/columns,y,b.w*(j+1)/columns-b.w*j/columns,step)
+            s.left=k_clamp(cell.x,x0,x1); s.right=k_clamp(cell.x+cell.w,s.left,x1)
+            s.top=k_clamp(k_clamp(y,b.y,b.y+b.h),y0,y1); s.bottom=k_clamp(k_clamp(y+step,b.y,b.y+b.h),s.top,y1)
+            if ui.pressed and ui.x>=s.left and ui.x<s.right and ui.y>=s.top and ui.y<s.bottom { chosen=i*columns+j }
+            draw(ctx,s,&cell,i,j)
+        }
+    }
+    s.left=x0; s.top=y0; s.right=x1; s.bottom=y1
+    return chosen
+}
+pub struct KDrag {
+    pub source:i64
+    pub target:i64
+    pub delta:i64
+}
+pub fn k_drag(d:*KDrag) { d.source= -1; d.target= -1; d.delta=0 }
+pub fn k_drop(d:*KDrag,ui:*KUi,id:i64,b:*KBox) -> i64 {
+    let inside=ui.x>=b.x and ui.y>=b.y and ui.x<b.x+b.w and ui.y<b.y+b.h
+    if inside and ui.pressed { d.source=id; d.target=id }
+    if inside and d.source>=0 {
+        d.target=id
+        if ui.released { let src=d.source; d.source= -1; return src }
+    }
+    return -1
+}
+pub fn k_tabs(ui:*KUi,d:*KDrag,b:*KBox,names:**u8,n:i64,selected:i64) -> i64 {
+    if n<1 or n>64 or b.w<n { return -1 }
+    mut current=selected
+    for i in 0..n {
+        mut tab:KBox
+        k_box(&tab,b.x+i*b.w/n,b.y,b.w/n,b.h)
+        let from=k_drop(d,ui,i,&tab)
+        if from>=0 and from<n {
+            let t=names[from]; names[from]=names[i]; names[i]=t
+            current=i
+        }
+    }
+    if ui.released { k_drag(d) }
+    for i in 0..n {
+        let x=b.x+i*b.w/n
+        k_round(ui.screen,x,b.y,b.w/n-3,b.h,9,if i==current { ui.accent } else { ui.panel })
+        k_center(ui.screen,x+b.w/n/2,b.y+b.h/2+6,names[i],K_INTER16,if i==current { ui.onAccent } else { ui.text })
+    }
+    return current
+}
+pub fn k_split(ui:*KUi,id:i64,b:*KBox,value:i64,minimum:i64,vertical:bool) -> i64 {
+    let w=if vertical { b.w } else { b.h }
+    if minimum<1 or w<2*minimum { return value }
+    mut p=k_clamp(value,minimum,w-minimum)
+    if vertical { k_item(ui,id,b.x+p-4,b.y,8,b.h) } else { k_item(ui,id,b.x,b.y+p-4,b.w,8) }
+    if ui.active==id and ui.down { p=k_clamp(if vertical { ui.x-b.x } else { ui.y-b.y },minimum,w-minimum) }
+    let c=if ui.hot==id or ui.active==id { ui.accent } else { ui.panel }
+    if vertical { k_rect(ui.screen,b.x+p-1,b.y,2,b.h,c) } else { k_rect(ui.screen,b.x,b.y+p-1,b.w,2,c) }
+    return p
+}
+// Preorder tree, nonnegative levels. A flat tree also implements a sidebar.
+pub fn k_treeview(ui:*KUi,b:*KBox,names:**u8,levels:*i64,expanded:*u8,n:i64,selected:i64) -> i64 {
+    mut hidden:i64=10000; mut y=b.y; mut choice=selected
+    for i in 0..n {
+        if levels[i]>hidden { continue }
+        hidden=10000
+        if y+32>b.y+b.h { break }
+        let parent=i+1<n and levels[i+1]>levels[i]
+        if ui.pressed and ui.x>=b.x and ui.x<b.x+b.w and ui.y>=y and ui.y<y+32 {
+            choice=i
+            if parent { expanded[i]=1-expanded[i] }
+        }
+        if parent and expanded[i]==0 { hidden=levels[i] }
+        if choice==i { k_round(ui.screen,b.x,y,b.w,32,7,ui.panel) }
+        let left=b.x+12+18*levels[i]
+        if parent { k_label(ui.screen,left,y+22,if expanded[i]==0 { ">" } else { "-" },K_INTER16,ui.accent) }
+        k_label(ui.screen,left+18,y+22,names[i],K_INTER16,ui.text)
+        y+=34
+    }
+    return choice
+}
+fn contains(text:*u8,filter:*u8) -> bool {
+    if filter==null or filter[0]==0 { return true }
+    mut i:i64=0
+    while text[i]!=0 {
+        mut n:i64=0
+        while filter[n]!=0 and text[i+n]!=0 and text[i+n]==filter[n] { n+=1 }
+        if filter[n]==0 { return true }
+        i+=1
+    }
+    return false
+}
+// A filterable command palette, or a context menu with a null filter.
+pub fn k_menu(ui:*KUi,b:*KBox,names:**u8,n:i64,filter:*u8) -> i64 {
+    let s=ui.screen
+    k_shadow(s,b.x,b.y+10,b.w,b.h,16,28,0x0B1224,94)
+    k_round(s,b.x,b.y,b.w,b.h,16,ui.panel)
+    mut y=b.y+8
+    for i in 0..n {
+        if not contains(names[i],filter) { continue }
+        if y+36>b.y+b.h { break }
+        let hot=ui.y>=y and ui.y<y+36 and ui.x>=b.x and ui.x<b.x+b.w
+        if hot { k_round(s,b.x+6,y,b.w-12,36,9,ui.hover) }
+        k_label(s,b.x+16,y+24,names[i],K_INTER16,ui.text)
+        if (hot and ui.pressed) or (ui.key==13 and y==b.y+8) { return i }
+        y+=36
+    }
+    return -1
+}
+pub fn k_hint(s:*KSurface,x:i64,y:i64,text:*u8,expires:i64,now:i64) {
+    if now>=expires { return }
+    let w=k_width(text,K_INTER16)+32
+    k_round(s,x,y,w,38,12,0x242337)
+    k_label(s,x+16,y+25,text,K_INTER16,0xFFFFFF)
+}
+pub fn k_dialog(ui:*KUi,b:*KBox,title:*u8) -> i64 {
+    let s=ui.screen
+    k_fill(s,0,0,s.width,s.height,0,0x080921,115)
+    k_round(s,b.x,b.y,b.w,b.h,20,ui.panel)
+    k_label(s,b.x+24,b.y+42,title,K_MANROPE22,ui.text)
+    if k_button(ui,90001,b.x+18,b.y+b.h-62,105,44,"İptal",false) or ui.key==27 { return -1 }
+    if k_button(ui,90002,b.x+b.w-128,b.y+b.h-62,110,44,"Tamam",true) or ui.key==13 { return 1 }
+    return 0
+}
